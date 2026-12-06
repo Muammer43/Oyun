@@ -17,6 +17,8 @@ func setup(main_node: Node) -> void:
 			var kv := a.substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1]
 	Game.autosave_enabled = false
+	if args.has("lang"):
+		Loc.set_language(String(args["lang"]))
 	_build_scenario(String(args.get("scenario", "fresh")))
 
 
@@ -89,4 +91,6 @@ func _process(_d: float) -> void:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
 		img.save_png(ProjectSettings.globalize_path(path))
 		print("shot saved: ", path, " ", img.get_size())
+		print("render stats: fps=%d static_mem=%.1fMB nodes=%d sim_step_us=%d" % [Engine.get_frames_per_second(),
+			OS.get_static_memory_usage() / 1048576.0, get_tree().get_node_count(), Game.last_step_usec])
 		get_tree().quit()

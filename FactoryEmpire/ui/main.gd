@@ -106,12 +106,18 @@ func _build_top_bar() -> void:
 	row1.add_child(income_label)
 	var row2 := HBoxContainer.new()
 	v.add_child(row2)
-	row2.add_child(UIKit.Icon.new("flask", Color.WHITE, 38))
+	# Tech points (research, V0.3) and premium tokens (optional, V0.5) are
+	# hidden until a way to earn/spend them exists - no dead counters.
+	var tech_icon := UIKit.Icon.new("flask", Color.WHITE, 38)
+	row2.add_child(tech_icon)
 	tech_label = _hud_label("0", 30, UIKit.MUTED)
 	row2.add_child(tech_label)
-	row2.add_child(UIKit.Icon.new("gem", Color.WHITE, 38))
+	var gem_icon := UIKit.Icon.new("gem", Color.WHITE, 38)
+	row2.add_child(gem_icon)
 	gem_label = _hud_label("0", 30, UIKit.MUTED)
 	row2.add_child(gem_label)
+	for c in [tech_icon, tech_label, gem_icon, gem_label]:
+		c.visible = false
 	row2.add_child(UIKit.Icon.new("factory", Color("#bdc3c7"), 38))
 	level_label = _hud_label("", 30, Color("#bdc3c7"))
 	row2.add_child(level_label)
