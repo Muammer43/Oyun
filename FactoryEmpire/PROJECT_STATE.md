@@ -6,7 +6,7 @@ Last updated: 2026-12-06 · Engine: Godot 4.7.2 stable · Branch `ccr-91b92a7b-a
 | Stage | Status | Evidence |
 |---|---|---|
 | **V0.1 Factory Core** | **Done** (desktop/headless verified, not device-verified) | TEST_REPORT.md: 53/53 tests, 382 assertions; debug APK + AAB export verified |
-| V0.2 Industrial World | **Partial** | iso view, belts with moving items, per-type machine art + tier trims, trucks at dock, warehouses (wip/finished) and power grid upgrades, professional HUD/tabs/sheets done. Missing: forklifts, robot carriers, upgradeable vehicle fleet, batch raw deliveries |
+| V0.2 Industrial World | **In progress** | Visual pass done: realistic 3D machine models per station, tier visual stages, 3D conveyors, product models, forklift and trucks (visual), concrete/steel hall, cached rendering. Missing: robot carriers, upgradeable vehicle fleet (gameplay), batch raw deliveries, warehouse buildings as separate tappable objects |
 | V0.3 – V1.0 | Not started (see ROADMAP.md) | Offline income and the main quest chain were pulled forward from V0.6 |
 
 ## V0.1 acceptance criteria

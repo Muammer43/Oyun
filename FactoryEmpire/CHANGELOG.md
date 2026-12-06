@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.2.0-alpha] — 2026-12-06 — "Industrial World" (visual pass, in progress)
+### Changed
+- Factory art rebuilt as shaded isometric 3D models (new `ui/art/`: `Iso3D`
+  painter, `MachineArt`, `ProductArt`), all procedural, no external assets:
+  log yard with stacked logs (end grain), grapple crane and log truck; sawmill
+  with roller infeed, spinning circular blade and guard; thickness planer with
+  cutter head and dust-extraction cyclone; CNC router with moving gantry,
+  spindle and control cabinet; robot assembly cell (6-axis style arm, table,
+  safety fence); open-front spray booth with overhead conveyor and paint mist;
+  carton packer with press, tape head and pallet; warehouse dock with roll-up
+  doors, pallets, forklift and flatbed trucks.
+- Machines face the product flow; tier upgrades add visible equipment (floor
+  safety marking, guards, fences, stack lights showing real status, glass
+  enclosures, LED trim).
+- Conveyors are 3D (legs, rails, end drums, moving cleats); products are real
+  models chosen by an optional `shape` per resource (log, board, planed board,
+  parts, chair, painted chair, taped carton, ore, ingot, gear).
+- Floor is concrete slabs; walls are corrugated steel with columns and windows.
+- Rendering: per-machine/per-belt-piece cached static layers + 30 Hz dynamic
+  layers in depth order. Late-game draw script time ~2.3-2.8 ms per tick in the
+  desktop container (was ~7 ms with the first version of the new art; not a
+  device measurement).
+- Version 0.2.0-alpha (versionCode 2).
+
 ## [0.1.0] — 2026-12-06 — "Factory Core"
 ### Fixed (found by the 90-day economy lab)
 - Throughput loss with large steps or small storage: a station could only use

@@ -117,12 +117,20 @@ func _process(delta: float) -> void:
 		var gained := earned - _last_earned
 		_last_earned = earned
 		if gained > 0.0:
-			add_effect(world_pos(sim.dock_index()) + Vector2(0, -110), "money", "+" + BigNum.money(gained), Color("#2ecc71"))
+			add_effect(world_pos(dock_slot()) + Vector2(0, -130), "money", "+" + BigNum.money(gained), Color("#2ecc71"))
 	for e in _effects:
 		e["t"] = float(e["t"]) + delta
 	_effects = _effects.filter(func(e): return float(e["t"]) < float(e["life"]))
 	_clamp_camera()
-	queue_redraw()
+	_redraw_acc += delta
+	if _redraw_acc >= 1.0 / REDRAW_HZ - 0.002:
+		_redraw_acc = 0.0
+		# publish the script time of the previous redraw tick
+		if _frame_usec > 0:
+			draw_usec = _frame_usec
+			draw_usec_avg = float(draw_usec) if draw_usec_avg <= 0.0 else lerpf(draw_usec_avg, float(draw_usec), 0.1)
+		_frame_usec = 0
+		_refresh_layers()
 
 
 func add_effect(pos: Vector2, kind: String, text: String = "", color: Color = Color.WHITE) -> void:
@@ -140,27 +148,169 @@ func on_station_upgraded(i: int, tier_up: bool) -> void:
 
 
 # ---------------------------------------------------------------- drawing
+# Every machine and every <= 1 tile belt piece owns two child layers, kept in
+# depth order (world x + y): a STATIC layer that Godot keeps cached and that is
+# redrawn only when its signature changes, and a DYNAMIC layer for moving
+# parts redrawn at REDRAW_HZ. Labels, effects and the tutorial pointer sit on
+# a top overlay layer. This keeps the per-frame script work small.
 
-func _draw() -> void:
+const BELT_Z := 0.3
+const MACHINE_SCALE := 1.3
+const PAD_HALF := 0.88 * MACHINE_SCALE
+const ITEM_SCALE := 1.2
+const REDRAW_HZ := 30.0         # the factory animates at 30 fps; the UI keeps the full frame rate
+
+var draw_usec := 0              # script time spent drawing in the last redraw tick
+var draw_usec_avg := 0.0        # moving average (developer panel / capture tool)
+var static_redraws := 0         # how many static layers were rebuilt (diagnostics)
+var _redraw_acc := 0.0
+var _frame_usec := 0
+var _g: Iso3D
+var _art: MachineArt
+var _layers := {}               # key -> {"s": Layer, "d": Layer}
+var _overlay: Layer
+var _cv: CanvasItem              # layer currently being drawn
+
+
+class Layer:
+	extends Node2D
+	var view: FactoryView
+	var key := ""
+	var dynamic := false
+	var sig := ""
+	var data: Variant
+
+	func _draw() -> void:
+		view._draw_layer(self)
+
+
+func _painter(target: CanvasItem) -> Iso3D:
+	if _g == null:
+		_g = Iso3D.new(target)
+		_art = MachineArt.new(_g)
+	_g.ci = target
+	_g.detail = not low_perf
+	_g.outline = true
+	_g.scale = 1.0
+	return _g
+
+
+func _make_layer(key: String, dynamic: bool) -> Layer:
+	var l := Layer.new()
+	l.view = self
+	l.key = key
+	l.dynamic = dynamic
+	add_child(l)
+	return l
+
+
+## Rebuilds the depth-sorted layer list (cheap) and requests redraws.
+func _refresh_layers() -> void:
 	var sim := Game.sim
 	var end_idx := sim.end_station_index()
 	var next_locked := sim.next_locked_index()
-	_draw_belts(sim, end_idx)
-	# draw back-to-front (stations are already ordered by depth)
+	var entries := []
+	_collect_belts(sim, end_idx, entries)
 	for i in sim.station_count():
-		var visual_slot := _slot_of(i, sim)
-		if visual_slot < 0:
+		var slot := _slot_of(i, sim)
+		if slot < 0:
 			continue
-		var p := world_pos(visual_slot)
-		var st: Dictionary = sim.stations[i]
-		if not st["unlocked"]:
+		if not sim.stations[i]["unlocked"]:
 			if i == next_locked:
-				_draw_locked(p, sim, i)
+				entries.append([_depth(slot) - 0.01, "l%d" % i, {"kind": "locked", "i": i}])
 			continue
-		_draw_station(p, sim, i)
+		entries.append([_depth(slot), "s%d" % i, {"kind": "station", "i": i}])
+	entries.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
+	var seen := {}
+	var order := 1   # child 0 is the floor
+	for e in entries:
+		var key := String(e[1])
+		seen[key] = true
+		if not _layers.has(key):
+			_layers[key] = {"s": _make_layer(key, false), "d": _make_layer(key, true)}
+		var pair: Dictionary = _layers[key]
+		var sl: Layer = pair["s"]
+		var dl: Layer = pair["d"]
+		var data: Dictionary = e[2]
+		var sig := _static_sig(sim, data)
+		sl.data = data
+		dl.data = data
+		if sig != sl.sig:
+			sl.sig = sig
+			sl.queue_redraw()
+			static_redraws += 1
+		dl.queue_redraw()
+		if sl.get_index() != order:
+			move_child(sl, order)
+		if dl.get_index() != order + 1:
+			move_child(dl, order + 1)
+		order += 2
+	for key2 in _layers.keys():
+		if not seen.has(key2):
+			(_layers[key2]["s"] as Layer).queue_free()
+			(_layers[key2]["d"] as Layer).queue_free()
+			_layers.erase(key2)
+	if _overlay == null:
+		_overlay = _make_layer("overlay", true)
+	move_child(_overlay, get_child_count() - 1)
+	_overlay.queue_redraw()
+
+
+func _static_sig(sim: FactorySim, data: Dictionary) -> String:
+	var lp := "|lp" if low_perf else ""
+	match String(data["kind"]):
+		"belt":
+			var a: Vector2 = data["a"]
+			var b: Vector2 = data["b"]
+			return "%s|%s|%s|%s%s" % [a, b, data["first"], data["last"], lp]
+		"station":
+			var i := int(data["i"])
+			var ctx := _station_ctx(sim, i)
+			data["ctx"] = ctx
+			return MachineArt.static_signature(String(sim.sdef(i).get("visual", "")), ctx) + "|%d|%s%s" % [_slot_of(i, sim), _faces_y(i, sim), lp]
+	return "locked"
+
+
+func _draw_layer(l: Layer) -> void:
+	var t0 := Time.get_ticks_usec()
+	var sim := Game.sim
+	var g := _painter(l)
+	_cv = l
+	if l == _overlay:
+		_draw_overlays(sim)
+	else:
+		var data: Dictionary = l.data
+		match String(data["kind"]):
+			"belt":
+				_draw_belt_piece(g, sim, data, l.dynamic)
+			"station":
+				# static layer: the ctx its signature was computed from (kept on the layer);
+				# dynamic layer: this tick's ctx
+				if not l.dynamic and data.has("ctx"):
+					l.set_meta("ctx", data["ctx"])
+				var sctx: Dictionary = l.get_meta("ctx", {}) if not l.dynamic else {}
+				_draw_station(g, sim, int(data["i"]), l.dynamic, sctx, data.get("ctx", {}))
+			"locked":
+				if l.dynamic:
+					_draw_locked(world_pos(_slot_of(int(data["i"]), sim)), sim, int(data["i"]))
+	_frame_usec += Time.get_ticks_usec() - t0
+
+
+func _draw_overlays(sim: FactorySim) -> void:
+	var next_locked := sim.next_locked_index()
+	for i in sim.station_count():
+		if sim.stations[i]["unlocked"]:
+			_draw_overlay(sim, i)
+		elif i == next_locked:
+			_draw_locked_label(world_pos(_slot_of(i, sim)), sim, i)
 	_draw_effects()
 	if highlight_station >= 0:
 		_draw_pointer(world_pos(_slot_of(highlight_station, sim)))
+
+
+func _depth(slot: int) -> float:
+	var gp: Vector2 = GRID[mini(slot, GRID.size() - 1)]
+	return gp.x + gp.y
 
 
 ## Visual slot of a station: process stations keep their grid slot, the dock
@@ -171,255 +321,212 @@ func _slot_of(i: int, sim: FactorySim) -> int:
 	return i
 
 
-func _belt_path(sim: FactorySim, from_i: int, end_idx: int) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	pts.append(world_pos(from_i))
-	if from_i == end_idx:
-		# product line runs through empty slots to the dock
-		for k in range(from_i + 1, dock_slot() + 1):
-			pts.append(world_pos(k))
+## Does station i face along world y (its products leave along +y)?
+func _faces_y(i: int, sim: FactorySim) -> bool:
+	var slot := _slot_of(i, sim)
+	var d: Vector2
+	if i == sim.dock_index():
+		d = GRID[slot] - GRID[slot - 1]
 	else:
-		pts.append(world_pos(from_i + 1))
+		d = GRID[mini(slot + 1, GRID.size() - 1)] - GRID[slot]
+	return absf(d.y) > absf(d.x)
+
+
+func _grid_path(sim: FactorySim, from_i: int, end_idx: int) -> Array:
+	var pts := [GRID[from_i]]
+	if from_i == end_idx:
+		for k in range(from_i + 1, dock_slot() + 1):
+			pts.append(GRID[k])
+	else:
+		pts.append(GRID[from_i + 1])
 	return pts
 
 
-func _draw_belts(sim: FactorySim, end_idx: int) -> void:
+## Splits every belt into <= 1 tile pieces and precomputes its items.
+func _collect_belts(sim: FactorySim, end_idx: int, entries: Array) -> void:
 	for i in range(0, end_idx + 1):
-		var pts := _belt_path(sim, i, end_idx)
+		var gp := _grid_path(sim, i, end_idx)
 		var res := String(sim.station_outputs(i).keys()[0])
 		var downstream := sim.dock_index() if i == end_idx else i + 1
-		_draw_belt(pts, sim, res, downstream)
-
-
-func _draw_belt(pts: PackedVector2Array, sim: FactorySim, res: String, downstream: int) -> void:
-	# frame
-	draw_polyline(pts, Color("#2c3e50"), 30.0, true)
-	draw_polyline(pts, Color("#5d6d7e"), 22.0, true)
-	var total := 0.0
-	var seglen := []
-	for k in range(pts.size() - 1):
-		var l := pts[k].distance_to(pts[k + 1])
-		seglen.append(l)
-		total += l
-	if total <= 0.0:
-		return
-	# rollers / moving stripes
-	var phase := float(_belt_phase[downstream])
-	var stripes := int(total / 26.0)
-	for s in stripes:
-		var t := fmod(float(s) / float(stripes) + phase, 1.0)
-		var info := _along(pts, seglen, total, t)
-		var pos: Vector2 = info[0]
-		var dir: Vector2 = info[1]
-		var n := Vector2(-dir.y, dir.x) * 9.0
-		draw_line(pos - n, pos + n, Color("#46525e"), 2.0)
-	# items: count follows the real buffer fill level
-	var fill := clampf(float(sim.buffers[res]) / maxf(1.0, sim.capacity(res)), 0.0, 1.0)
-	var flowing := float(sim.stations[downstream]["util"]) > 0.01
-	var n_items := int(round(fill * float(MAX_BELT_ITEMS)))
-	if flowing:
-		n_items = maxi(n_items, 3)
-	if low_perf:
-		n_items = mini(n_items, 4)
-	var col := Color(String(sim.def["resources"][res].get("color", "#cccccc")))
-	for k in n_items:
-		var t2: float
+		# segments trimmed at the machine pads (not at intermediate corners)
+		var segs := []
+		var total := 0.0
+		for k in gp.size() - 1:
+			var a: Vector2 = gp[k]
+			var b: Vector2 = gp[k + 1]
+			var dir := (b - a).normalized()
+			if k == 0:
+				a += dir * PAD_HALF
+			if k == gp.size() - 2:
+				b -= dir * PAD_HALF
+			var l := a.distance_to(b)
+			segs.append({"a": a, "b": b, "len": l, "start": total})
+			total += l
+		if total <= 0.0:
+			continue
+		# items: count follows the real buffer fill level
+		var fill := clampf(float(sim.buffers[res]) / maxf(1.0, sim.capacity(res)), 0.0, 1.0)
+		var flowing := float(sim.stations[downstream]["util"]) > 0.01
+		var max_items := int(total / 0.45)
+		var n_items := int(round(fill * float(max_items)))
 		if flowing:
-			t2 = fmod(float(k) / float(maxi(n_items, 1)) + phase, 1.0)
-		else:
-			# stalled: items pile up toward the consumer end
-			t2 = 1.0 - (float(k) + 0.5) / float(MAX_BELT_ITEMS + 1)
-		var p: Vector2 = _along(pts, seglen, total, t2)[0]
-		_draw_cube(p + Vector2(0, -4), 8.0, 8.0, col)
+			n_items = maxi(n_items, int(max_items * 0.5))
+		if low_perf:
+			n_items = mini(n_items, 3)
+		var phase := float(_belt_phase[downstream])
+		var items := []
+		for k2 in n_items:
+			var d: float
+			if flowing:
+				d = fmod(float(k2) / float(maxi(n_items, 1)) + phase, 1.0) * total
+			else:
+				d = total - (float(k2) + 0.5) * 0.45       # stalled: queue at the consumer
+			items.append(d)
+		var piece_no := 0
+		for sg in segs:
+			var l2: float = sg["len"]
+			var pieces := maxi(1, int(ceil(l2 / 1.0)))
+			for pc in pieces:
+				var t0 := float(pc) / pieces
+				var t1 := float(pc + 1) / pieces
+				var pa: Vector2 = (sg["a"] as Vector2).lerp(sg["b"], t0)
+				var pb: Vector2 = (sg["a"] as Vector2).lerp(sg["b"], t1)
+				var mine := []
+				for d2 in items:
+					var local := float(d2) - float(sg["start"])
+					if local >= l2 * t0 and local < l2 * t1:
+						mine.append((sg["a"] as Vector2).lerp(sg["b"], local / maxf(l2, 0.0001)))
+				var mid := (pa + pb) * 0.5
+				entries.append([mid.x + mid.y, "b%d_%d" % [i, piece_no], {"kind": "belt", "a": pa, "b": pb, "items": mine, "res": res,
+					"phase": phase, "first": pc == 0, "last": pc == pieces - 1}])
+				piece_no += 1
 
 
-func _along(pts: PackedVector2Array, seglen: Array, total: float, t: float) -> Array:
-	var d := t * total
-	for k in seglen.size():
-		var l: float = seglen[k]
-		if d <= l or k == seglen.size() - 1:
-			var dir := (pts[k + 1] - pts[k]).normalized()
-			return [pts[k].lerp(pts[k + 1], clampf(d / maxf(l, 0.001), 0.0, 1.0)), dir]
-		d -= l
-	return [pts[0], Vector2.RIGHT]
+func _draw_belt_piece(g: Iso3D, sim: FactorySim, bp: Dictionary, dynamic: bool) -> void:
+	var a: Vector2 = bp["a"]
+	var b: Vector2 = bp["b"]
+	var along_y := absf((b - a).y) > absf((b - a).x)
+	g.at(iso(a.x, a.y), along_y)
+	var L := a.distance_to(b)
+	var frame := Color("#56606a")
+	if not dynamic:
+		var nlegs := maxi(1, int(L / 0.5))
+		for k in nlegs:
+			var u := (k + 0.5) * L / nlegs
+			g.box(u, -0.15, 0.0, 0.04, 0.04, BELT_Z - 0.03, frame.darkened(0.2), false)
+		g.shadow(L * 0.5, 0.0, L, 0.3, 0.12)
+		g.box(L * 0.5, -0.17, BELT_Z - 0.08, L, 0.04, 0.1, frame)
+		g.box(L * 0.5, 0.0, BELT_Z - 0.04, L, 0.32, 0.04, MachineArt.RUBBER)
+		if bool(bp["first"]):
+			g.cyl_h(1, 0.0, 0.0, BELT_Z - 0.09, 0.045, 0.32, Color("#8a959f"), Color("#4f5962"))
+		if bool(bp["last"]):
+			g.cyl_h(1, L, 0.0, BELT_Z - 0.09, 0.045, 0.32, Color("#8a959f"), Color("#4f5962"))
+		return
+	if g.detail:
+		# cleats moving with the real flow
+		var ph := float(bp["phase"])
+		var n := int(L / 0.18)
+		for k2 in n:
+			var u2 := fmod(float(k2) / n + ph * 2.0, 1.0) * L
+			g.line(Vector3(u2, -0.14, BELT_Z), Vector3(u2, 0.14, BELT_Z), Color(1, 1, 1, 0.08), 1.5)
+	# items on the belt (world frame)
+	var axis := 1 if along_y else 0
+	g.at(Vector2.ZERO, false)
+	for q in bp["items"]:
+		var w: Vector2 = q
+		_art.products.draw_item(String(bp["res"]), sim.def["resources"], Vector3(w.x, w.y, BELT_Z), axis, ITEM_SCALE, true)
+	# front rail (low, items stay visible)
+	g.at(iso(a.x, a.y), along_y)
+	g.box(L * 0.5, 0.17, BELT_Z - 0.08, L, 0.04, 0.12, frame.lightened(0.05))
 
 
-func _draw_cube(c: Vector2, a: float, h: float, col: Color) -> void:
-	_draw_box(c, a, h, col)
-
-
-## Iso box: c = ground center, a = half width of footprint, h = height.
-func _draw_box(c: Vector2, a: float, h: float, col: Color) -> void:
-	var top := PackedVector2Array([c + Vector2(0, -h - a * 0.5), c + Vector2(a, -h), c + Vector2(0, -h + a * 0.5), c + Vector2(-a, -h)])
-	var left := PackedVector2Array([c + Vector2(-a, -h), c + Vector2(0, -h + a * 0.5), c + Vector2(0, a * 0.5), c + Vector2(-a, 0)])
-	var right := PackedVector2Array([c + Vector2(0, -h + a * 0.5), c + Vector2(a, -h), c + Vector2(a, 0), c + Vector2(0, a * 0.5)])
-	draw_colored_polygon(left, col.darkened(0.15))
-	draw_colored_polygon(right, col.darkened(0.35))
-	draw_colored_polygon(top, col.lightened(0.18))
-
-
-func _draw_shadow(c: Vector2, a: float) -> void:
-	draw_set_transform(c + Vector2(6, 6), 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, a * 1.25, Color(0, 0, 0, 0.18))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _draw_ellipse(c: Vector2, r: float, col: Color, squash: float = 0.5) -> void:
-	draw_set_transform(c, 0.0, Vector2(1.0, squash))
-	draw_circle(Vector2.ZERO, r, col)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _draw_station(p: Vector2, sim: FactorySim, i: int) -> void:
+func _station_ctx(sim: FactorySim, i: int) -> Dictionary:
 	var d: Dictionary = sim.sdef(i)
 	var st: Dictionary = sim.stations[i]
 	var lv := int(st["level"])
-	var tier := EconomyRules.tier_index(lv, sim.econ)
-	var base := Color(String(d.get("color", "#888888")))
-	var trim: Color = TIER_TRIM[tier]
-	var a := 46.0 + tier * 4.0
-	var h := 34.0 + tier * 5.0
-	var ph := float(_phase[i])
-	var active := float(st["util"]) > 0.01
-	_draw_shadow(p, a)
-	# plinth with tier-coloured trim
-	_draw_box(p, a + 6.0, 8.0, trim)
-	var body := p + Vector2(0, -8)
-	match String(d.get("visual", "")):
-		"supply":
-			_draw_supply(body, a, h, base, ph, active)
-		"dock":
-			_draw_dock(body, a, h, base, sim, i)
-		_:
-			_draw_box(body, a, h, base)
-			_draw_machine_top(body + Vector2(0, -h), String(d.get("visual", "")), a, ph, active, trim, tier)
-	# automation level lights (tier >= automatic)
-	if tier >= 3:
-		var blink := 0.5 + 0.5 * sin(_time * 4.0 + i)
-		draw_circle(body + Vector2(-a * 0.55, -h * 0.45), 4.0, Color(0.2, 1.0, 0.4, 0.4 + 0.6 * blink))
-		draw_circle(body + Vector2(a * 0.55, -h * 0.45), 4.0, Color(0.2, 1.0, 0.4, 0.4 + 0.6 * (1.0 - blink)))
-	if tier >= 5:
-		draw_arc(body + Vector2(0, -h - 10), a * 0.9, 0, TAU, 32, Color(1, 0.85, 0.3, 0.35 + 0.2 * sin(_time * 2.0)), 3.0, true)
+	var in_res := ""
+	var out_res := ""
+	var ins := sim.station_inputs(i)
+	var outs := sim.station_outputs(i)
+	if ins.size() > 0:
+		in_res = String(ins.keys()[0])
+	if outs.size() > 0:
+		out_res = String(outs.keys()[0])
+	var in_fill := 0.0
+	var out_fill := 0.0
+	if in_res != "":
+		in_fill = clampf(float(sim.buffers[in_res]) / maxf(1.0, sim.capacity(in_res)), 0.0, 1.0)
+	if out_res != "":
+		var cap := sim.supply_target_stock() if String(d["type"]) == "supply" else sim.capacity(out_res)
+		out_fill = clampf(float(sim.buffers[out_res]) / maxf(1.0, cap), 0.0, 1.0)
+	if out_res == "":
+		out_res = in_res
+	if in_res == "":
+		in_res = out_res
+	return {
+		"ph": float(_phase[i]), "t": _time, "active": float(st["util"]) > 0.01, "util": float(st["util"]),
+		"tier": EconomyRules.tier_index(lv, sim.econ), "level": lv, "base": Color(String(d.get("color", "#888888"))),
+		"in_res": in_res, "out_res": out_res, "in_fill": in_fill, "out_fill": out_fill,
+		"res_defs": sim.def["resources"], "status": String(st["status"]),
+	}
+
+
+func _draw_station(g: Iso3D, sim: FactorySim, i: int, dynamic: bool, cached_ctx: Dictionary, data_ctx: Dictionary = {}) -> void:
+	var slot := _slot_of(i, sim)
+	var p := world_pos(slot)
+	g.at(p, _faces_y(i, sim))
+	g.scale = MACHINE_SCALE
+	var visual := String(sim.sdef(i).get("visual", ""))
+	if not dynamic:
+		# static picture: exactly the state its signature was computed from
+		_art.draw(visual, cached_ctx if not cached_ctx.is_empty() else _station_ctx(sim, i), MachineArt.Pass.STATIC)
+		g.scale = 1.0
+		return
+	var ctx: Dictionary = data_ctx if not data_ctx.is_empty() else _station_ctx(sim, i)
+	_art.draw(visual, ctx, MachineArt.Pass.DYNAMIC)
+	if visual == "supply" and bool(ctx["active"]):
+		var t := fmod(_truck_t * 0.5, 1.0)
+		_art.truck(Vector3(lerpf(-1.6, -0.15, clampf(t * 2.5, 0.0, 1.0)), 1.05, 0.0), 0, Color("#27ae60"), "log", sim.def["resources"], t < 0.7)
+	if visual == "dock":
+		var n := 1 + mini(int(ctx["tier"]), 2)
+		for k in n:
+			var tt := fmod(_truck_t + float(k) / float(n), 1.0)
+			_art.truck(Vector3(lerpf(1.05, 2.4, tt), 0.3, 0.0), 0, Color("#c0392b"), String(ctx["in_res"]), sim.def["resources"], true, 1.0 - clampf((tt - 0.75) / 0.25, 0.0, 1.0))
+	g.scale = 1.0
 	if i == selected_station:
-		draw_arc(p, a + 16.0, 0, TAU, 40, Color(1, 1, 1, 0.8), 3.0, true)
-	_draw_label(p + Vector2(0, a * 0.5 + 26.0), "Lv %d" % lv, Color.WHITE, 20, Color(0, 0, 0, 0.55))
-	_draw_status(p + Vector2(a * 0.75, -h - 52.0), String(st["status"]), i)
+		g.at(p, false)
+		var r := PAD_HALF + 0.08
+		var pts := PackedVector2Array([g.p(-r, -r), g.p(r, -r), g.p(r, r), g.p(-r, r), g.p(-r, -r)])
+		g.ci.draw_polyline(pts, Color(1, 1, 1, 0.55 + 0.35 * sin(_time * 5.0)), 4.0, true)
 
 
-func _draw_machine_top(c: Vector2, visual: String, a: float, ph: float, active: bool, trim: Color, tier: int) -> void:
-	match visual:
-		"saw":
-			# rotating circular blade
-			var r := a * 0.55
-			_draw_ellipse(c + Vector2(0, -3), r + 3, Color("#34495e"))
-			_draw_ellipse(c + Vector2(0, -4), r, Color("#d5dbdb"))
-			for k in 8:
-				var ang := ph * TAU * 2.0 + k * TAU / 8.0
-				var dv := Vector2(cos(ang), sin(ang) * 0.5)
-				draw_line(c + Vector2(0, -4) + dv * r * 0.3, c + Vector2(0, -4) + dv * r, Color("#7f8c8d"), 3.0)
-			draw_circle(c + Vector2(0, -4), 5, Color("#2c3e50"))
-			if active and not low_perf:
-				for k in 3:
-					var t := fmod(ph * 3.0 + k / 3.0, 1.0)
-					draw_circle(c + Vector2(r * 0.9 + t * 20.0, -6 - t * 22.0), 3.0 * (1.0 - t), Color(0.95, 0.85, 0.6, 1.0 - t))
-		"planer":
-			var rr := 12.0
-			var rc := c + Vector2(0, -rr)
-			draw_line(rc + Vector2(-a * 0.6, a * 0.3), rc + Vector2(a * 0.6, -a * 0.3), Color("#5d6d7e"), rr * 2.0)
-			for k in 4:
-				var t2 := fmod(ph * 2.0 + k / 4.0, 1.0)
-				var q := rc + Vector2(-a * 0.6, a * 0.3).lerp(Vector2(a * 0.6, -a * 0.3), t2)
-				draw_line(q + Vector2(0, -rr), q + Vector2(0, rr), Color("#aab7b8"), 3.0)
-		"cnc":
-			# gantry with a moving spindle head
-			draw_line(c + Vector2(-a * 0.7, 0), c + Vector2(-a * 0.7, -34), trim, 6.0)
-			draw_line(c + Vector2(a * 0.7, 0), c + Vector2(a * 0.7, -34), trim, 6.0)
-			draw_line(c + Vector2(-a * 0.7, -34), c + Vector2(a * 0.7, -34), trim.darkened(0.2), 7.0)
-			var hx := sin(ph * TAU) * a * 0.55
-			draw_rect(Rect2(c + Vector2(hx - 8, -40), Vector2(16, 26)), Color("#ecf0f1"))
-			draw_line(c + Vector2(hx, -14), c + Vector2(hx, -4), Color("#2c3e50"), 3.0)
-			if active and not low_perf:
-				for k in 3:
-					var ang2 := randf() * TAU
-					draw_line(c + Vector2(hx, -4), c + Vector2(hx, -4) + Vector2(cos(ang2), sin(ang2) * 0.5) * 12.0, Color(1, 0.8, 0.2), 2.0)
-		"assembly":
-			# two-segment robot arm
-			var base_p := c + Vector2(0, -6)
-			draw_circle(base_p, 10, Color("#2c3e50"))
-			var a1 := -PI / 2 + sin(ph * TAU) * 0.7
-			var j1 := base_p + Vector2(cos(a1), sin(a1)) * 34.0
-			var a2 := a1 + 1.2 + sin(ph * TAU * 2.0) * 0.6
-			var j2 := j1 + Vector2(cos(a2), sin(a2)) * 26.0
-			draw_line(base_p, j1, Color("#f39c12"), 9.0)
-			draw_line(j1, j2, Color("#f5b041"), 7.0)
-			draw_circle(j1, 6, Color("#2c3e50"))
-			draw_line(j2 + Vector2(-6, 0), j2 + Vector2(-6, 8), Color("#2c3e50"), 3.0)
-			draw_line(j2 + Vector2(6, 0), j2 + Vector2(6, 8), Color("#2c3e50"), 3.0)
-		"paint":
-			_draw_box(c, a * 0.6, 26.0, Color("#d0ece7"))
-			if active:
-				var n := 3 if low_perf else 7
-				for k in n:
-					var t3 := fmod(ph * 1.5 + k / float(n), 1.0)
-					draw_circle(c + Vector2(-a * 0.2 + t3 * a * 0.5, -30 - t3 * 30.0), 4.0 + 8.0 * t3, Color(0.3, 0.8, 0.7, 0.45 * (1.0 - t3)))
-		"packer":
-			var py := -10.0 - absf(sin(ph * TAU)) * 22.0
-			draw_line(c + Vector2(0, -48), c + Vector2(0, py), Color("#7f8c8d"), 6.0)
-			draw_rect(Rect2(c + Vector2(-16, py - 4), Vector2(32, 8)), Color("#34495e"))
-			_draw_box(c + Vector2(-a * 0.45, a * 0.1), 12.0, 14.0, Color("#c8a165"))
-			_draw_box(c + Vector2(a * 0.45, -a * 0.1), 12.0, 14.0, Color("#c8a165"))
-		_:
-			draw_circle(c + Vector2(0, -10), 12, trim)
-	# chimney smoke for running machines (tier >= industrial)
-	if active and tier >= 2 and not low_perf:
-		for k in 3:
-			var t4 := fmod(ph * 0.6 + k / 3.0, 1.0)
-			draw_circle(c + Vector2(-a * 0.6 + t4 * 10.0, -20 - t4 * 40.0), 5.0 + 9.0 * t4, Color(0.85, 0.85, 0.85, 0.35 * (1.0 - t4)))
-
-
-func _draw_supply(c: Vector2, a: float, h: float, base: Color, ph: float, active: bool) -> void:
-	# log yard: stacked logs + a truck cycling in
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -a * 0.5), c + Vector2(a, 0), c + Vector2(0, a * 0.5), c + Vector2(-a, 0)]), base.darkened(0.2))
-	for row in 3:
-		for k in 3 - row:
-			var lp := c + Vector2(-20 + k * 20 + row * 10, -8 - row * 13)
-			draw_line(lp + Vector2(-12, 6), lp + Vector2(12, -6), Color("#6e3b14"), 12.0)
-			_draw_ellipse(lp + Vector2(12, -6), 6.0, Color("#d4a76a"), 1.0)
-	var t := fmod(ph * 0.25, 1.0)
-	if active:
-		var tp := c + Vector2(a * 1.4, -a * 0.7).lerp(Vector2(a * 0.5, -a * 0.25), clampf(t * 2.0, 0.0, 1.0))
-		_draw_truck(tp, Color("#27ae60"))
-
-
-func _draw_dock(c: Vector2, a: float, h: float, base: Color, sim: FactorySim, i: int) -> void:
-	_draw_box(c, a, h * 0.5, base)
-	# roof + door
-	_draw_box(c + Vector2(-a * 0.35, -a * 0.2), a * 0.55, h, base.lightened(0.1))
-	# trucks leaving; more trucks at higher tiers (logistics capacity)
-	var tier := EconomyRules.tier_index(int(sim.stations[i]["level"]), sim.econ)
-	var n := 1 + mini(tier, 2)
-	var col := Color("#c0392b")
-	for k in n:
-		var t := fmod(_truck_t + float(k) / float(n), 1.0)
-		var start := c + Vector2(a * 0.6, a * 0.3)
-		var target := c + Vector2(a * 3.2, a * 1.6)
-		var tp := start.lerp(target, t)
-		var alpha := 1.0 - clampf((t - 0.8) / 0.2, 0.0, 1.0)
-		_draw_truck(tp, Color(col.r, col.g, col.b, alpha))
-
-
-func _draw_truck(p: Vector2, col: Color) -> void:
-	_draw_box(p, 14.0, 18.0, Color(0.85, 0.85, 0.85, col.a))
-	_draw_box(p + Vector2(16, 8), 9.0, 14.0, col)
-	draw_circle(p + Vector2(-8, 6), 4, Color(0.1, 0.1, 0.1, col.a))
-	draw_circle(p + Vector2(18, 14), 4, Color(0.1, 0.1, 0.1, col.a))
+func _draw_overlay(sim: FactorySim, i: int) -> void:
+	var p := world_pos(_slot_of(i, sim))
+	var lv := int(sim.stations[i]["level"])
+	_draw_label(p + Vector2(0, 88.0), "Lv %d" % lv, Color.WHITE, 20, Color(0, 0, 0, 0.55))
+	_draw_status(p + Vector2(56.0, -140.0), String(sim.stations[i]["status"]), i)
 
 
 func _draw_locked(p: Vector2, sim: FactorySim, i: int) -> void:
-	var a := 46.0
-	var pts := PackedVector2Array([p + Vector2(0, -a * 0.5), p + Vector2(a, 0), p + Vector2(0, a * 0.5), p + Vector2(-a, 0), p + Vector2(0, -a * 0.5)])
+	var g := _g
+	g.at(p, false)
+	# blueprint pad: dashed outline + faint fill
+	var r := PAD_HALF
+	g.quad(Vector3(-r, -r, 0.01), Vector3(r, -r, 0.01), Vector3(r, r, 0.01), Vector3(-r, r, 0.01), Color(0.2, 0.45, 0.8, 0.18))
 	var pulse := 0.5 + 0.5 * sin(_time * 3.0)
-	draw_polyline(pts, Color(1, 1, 1, 0.4 + 0.4 * pulse), 3.0, true)
+	var corners := [Vector2(-r, -r), Vector2(r, -r), Vector2(r, r), Vector2(-r, r)]
+	for k in 4:
+		var c0: Vector2 = corners[k]
+		var c1: Vector2 = corners[(k + 1) % 4]
+		for s in 8:
+			var t0 := s / 8.0
+			var t1 := t0 + 0.06
+			var q0 := c0.lerp(c1, t0)
+			var q1 := c0.lerp(c1, t1)
+			g.ci.draw_line(g.p(q0.x, q0.y, 0.02), g.p(q1.x, q1.y, 0.02), Color(1, 1, 1, 0.45 + 0.4 * pulse), 3.0)
+
+
+func _draw_locked_label(p: Vector2, sim: FactorySim, i: int) -> void:
 	var can := sim.can_unlock(i)
 	var col := Color("#2ecc71") if can else Color("#ecf0f1")
 	_draw_label(p + Vector2(0, -34), Loc.t(String(sim.sdef(i)["name_key"])), Color.WHITE, 18, Color(0, 0, 0, 0.55))
@@ -452,15 +559,15 @@ func _draw_status(p: Vector2, status: String, i: int) -> void:
 			return
 	var w := maxf(34.0, _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 16.0)
 	var r := Rect2(p - Vector2(w * 0.5, 16), Vector2(w, 30))
-	draw_rect(r, col)
-	draw_colored_polygon(PackedVector2Array([p + Vector2(-6, 14), p + Vector2(6, 14), p + Vector2(0, 22)]), col)
-	draw_string(_font, Vector2(r.position.x, p.y + 7), txt, HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color.WHITE)
+	_cv.draw_rect(r, col)
+	_cv.draw_colored_polygon(PackedVector2Array([p + Vector2(-6, 14), p + Vector2(6, 14), p + Vector2(0, 22)]), col)
+	_cv.draw_string(_font, Vector2(r.position.x, p.y + 7), txt, HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color.WHITE)
 
 
 func _draw_label(p: Vector2, txt: String, col: Color, size: int, bg: Color) -> void:
 	var w := _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 14.0
-	draw_rect(Rect2(p - Vector2(w * 0.5, size * 0.75), Vector2(w, size * 1.3)), bg)
-	draw_string(_font, Vector2(p.x - w * 0.5, p.y + size * 0.3), txt, HORIZONTAL_ALIGNMENT_CENTER, w, size, col)
+	_cv.draw_rect(Rect2(p - Vector2(w * 0.5, size * 0.75), Vector2(w, size * 1.3)), bg)
+	_cv.draw_string(_font, Vector2(p.x - w * 0.5, p.y + size * 0.3), txt, HORIZONTAL_ALIGNMENT_CENTER, w, size, col)
 
 
 func _draw_effects() -> void:
@@ -471,21 +578,21 @@ func _draw_effects() -> void:
 		match String(e["kind"]):
 			"money":
 				var c2 := Color(col.r, col.g, col.b, 1.0 - k)
-				draw_string(_font, pos + Vector2(-60, -k * 60.0), String(e["text"]), HORIZONTAL_ALIGNMENT_CENTER, 120, 26, c2)
+				_cv.draw_string(_font, pos + Vector2(-60, -k * 60.0), String(e["text"]), HORIZONTAL_ALIGNMENT_CENTER, 120, 26, c2)
 			"ring":
-				draw_arc(pos, 20.0 + k * 70.0, 0, TAU, 40, Color(col.r, col.g, col.b, 1.0 - k), 5.0 * (1.0 - k) + 1.0, true)
+				_cv.draw_arc(pos, 20.0 + k * 70.0, 0, TAU, 40, Color(col.r, col.g, col.b, 1.0 - k), 5.0 * (1.0 - k) + 1.0, true)
 			"burst":
 				for n in 12:
 					var ang := n * TAU / 12.0
 					var dv := Vector2(cos(ang), sin(ang) * 0.6)
-					draw_line(pos + dv * (20.0 + k * 50.0), pos + dv * (30.0 + k * 90.0), Color(col.r, col.g, col.b, 1.0 - k), 4.0)
+					_cv.draw_line(pos + dv * (20.0 + k * 50.0), pos + dv * (30.0 + k * 90.0), Color(col.r, col.g, col.b, 1.0 - k), 4.0)
 
 
 func _draw_pointer(p: Vector2) -> void:
 	var bob := sin(_time * 5.0) * 10.0
 	var tip := p + Vector2(0, -120 + bob)
-	draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-18, -26), tip + Vector2(18, -26)]), Color("#f1c40f"))
-	draw_rect(Rect2(tip + Vector2(-7, -56), Vector2(14, 31)), Color("#f1c40f"))
+	_cv.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-18, -26), tip + Vector2(18, -26)]), Color("#f1c40f"))
+	_cv.draw_rect(Rect2(tip + Vector2(-7, -56), Vector2(14, 31)), Color("#f1c40f"))
 
 
 # ---------------------------------------------------------------- input
@@ -569,26 +676,43 @@ func focus_station(i: int) -> void:
 
 
 ## Static floor, redrawn only when needed (cheap per frame).
+## Polished concrete slabs with seams, painted walkway lines, corrugated steel
+## walls with columns and windows.
 class FloorLayer:
 	extends Node2D
 	var view: FactoryView
 
 	func _draw() -> void:
 		var theme: Dictionary = Game.sim.def.get("theme", {})
-		var c1 := Color(String(theme.get("floor", "#d9c9a8")))
-		var c2 := Color(String(theme.get("floor_alt", "#cfbd98")))
-		for gx in range(-3, 20):
-			for gy in range(-3, 16):
-				var p := FactoryView.iso(gx, gy)
-				var pts := PackedVector2Array([p + Vector2(0, -FactoryView.TILE_H), p + Vector2(FactoryView.TILE_W, 0), p + Vector2(0, FactoryView.TILE_H), p + Vector2(-FactoryView.TILE_W, 0)])
-				draw_colored_polygon(pts, c1 if (gx + gy) % 2 == 0 else c2)
-		# factory walls (back edges)
-		var wall := Color("#8e9aa6")
-		var a := FactoryView.iso(-3, -3)
-		var b := FactoryView.iso(20, -3)
-		var c := FactoryView.iso(-3, 16)
-		draw_colored_polygon(PackedVector2Array([a, b, b + Vector2(0, -60), a + Vector2(0, -60)]), wall.darkened(0.25))
-		draw_colored_polygon(PackedVector2Array([a, c, c + Vector2(0, -60), a + Vector2(0, -60)]), wall)
-		for k in range(0, 23, 3):
-			var wp := FactoryView.iso(-3 + k, -3)
-			draw_rect(Rect2(wp + Vector2(-14, -48), Vector2(28, 22)), Color("#aed6f1"))
+		var c1 := Color(String(theme.get("floor", "#bdb8ad")))
+		var c2 := Color(String(theme.get("floor_alt", "#b7b2a6")))
+		var g := Iso3D.new(self)
+		g.at(Vector2.ZERO, false)
+		for gx in range(-3, 24):
+			for gy in range(-3, 19):
+				var k := (gx * 7 + gy * 13) % 5
+				var col := c1 if (gx + gy) % 2 == 0 else c2
+				col = col.lightened(0.012 * k)
+				g.quad(Vector3(gx - 0.5, gy - 0.5, 0), Vector3(gx + 0.5, gy - 0.5, 0), Vector3(gx + 0.5, gy + 0.5, 0), Vector3(gx - 0.5, gy + 0.5, 0), col)
+				draw_line(g.p(gx - 0.5, gy - 0.5), g.p(gx + 0.5, gy - 0.5), Color(0, 0, 0, 0.06), 1.0)
+				draw_line(g.p(gx - 0.5, gy - 0.5), g.p(gx - 0.5, gy + 0.5), Color(0, 0, 0, 0.06), 1.0)
+		# walls
+		var wall := Color("#8f9aa4")
+		var h := 2.2
+		g.quad(Vector3(-3.5, -3.5, 0), Vector3(19.5, -3.5, 0), Vector3(19.5, -3.5, h), Vector3(-3.5, -3.5, h), wall.darkened(0.12))
+		g.quad(Vector3(-3.5, -3.5, 0), Vector3(-3.5, 15.5, 0), Vector3(-3.5, 15.5, h), Vector3(-3.5, -3.5, h), wall)
+		for u in range(-3, 20):
+			draw_line(g.p(u - 0.5, -3.5, 0.0), g.p(u - 0.5, -3.5, h), Color(0, 0, 0, 0.12), 1.5)
+			draw_line(g.p(u, -3.5, 0.0), g.p(u, -3.5, h), Color(1, 1, 1, 0.06), 1.0)
+		for v in range(-3, 16):
+			draw_line(g.p(-3.5, v - 0.5, 0.0), g.p(-3.5, v - 0.5, h), Color(0, 0, 0, 0.1), 1.5)
+		# steel columns and window bands
+		for u2 in range(-3, 20, 4):
+			g.box(float(u2), -3.4, 0.0, 0.2, 0.2, h, Color("#4f5b66"))
+			g.quad(Vector3(u2 + 0.4, -3.49, 1.35), Vector3(u2 + 3.6, -3.49, 1.35), Vector3(u2 + 3.6, -3.49, 1.85), Vector3(u2 + 0.4, -3.49, 1.85), Color("#a9cce3"))
+		for v2 in range(-3, 16, 4):
+			g.box(-3.4, float(v2), 0.0, 0.2, 0.2, h, Color("#4f5b66"))
+			g.quad(Vector3(-3.49, v2 + 0.4, 1.35), Vector3(-3.49, v2 + 3.6, 1.35), Vector3(-3.49, v2 + 3.6, 1.85), Vector3(-3.49, v2 + 0.4, 1.85), Color("#bcd8ea"))
+		# wall base kick plate
+		g.quad(Vector3(-3.5, -3.49, 0), Vector3(19.5, -3.49, 0), Vector3(19.5, -3.49, 0.18), Vector3(-3.5, -3.49, 0.18), Color("#5b6670"))
+		g.quad(Vector3(-3.49, -3.5, 0), Vector3(-3.49, 15.5, 0), Vector3(-3.49, 15.5, 0.18), Vector3(-3.49, -3.5, 0.18), Color("#66717b"))

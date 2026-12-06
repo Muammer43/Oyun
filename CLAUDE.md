@@ -35,7 +35,10 @@ The Godot project lives in `FactoryEmpire/`.
   migrations (`CURRENT_VERSION`, `migrate()`).
 - `progression/quest_tracker.gd` — main quests (first ones = tutorial).
 - `ui/` — `main.gd` (HUD, tabs, machine sheet, modals; built in code),
-  `factory_view.gd` (iso renderer, input, camera), `ui_kit.gd` (theme/icons),
+  `factory_view.gd` (layout, depth-sorted cached static + 30 Hz dynamic layers,
+  input, camera), `art/` (`Iso3D` shaded-3D painter, `MachineArt` per-machine
+  models split into STATIC/DYNAMIC passes, `ProductArt` models by resource
+  `shape`), `ui_kit.gd` (theme/icons),
   `dev_panel.gd` (debug builds only).
 - `lab/economy_lab.gd` — bot players on the real logic → `reports/economy_sim.json`
   → `tools/economy_report.py` → `ECONOMY_REPORT.md`.

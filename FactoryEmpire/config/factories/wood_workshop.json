@@ -3,8 +3,8 @@
  "name_key": "factory.wood_workshop",
  "playable": true,
  "theme": {
-  "floor": "#d9c9a8",
-  "floor_alt": "#cfbd98",
+  "floor": "#bfb9ad",
+  "floor_alt": "#b8b2a5",
   "accent": "#b5651d"
  },
  "resources": {

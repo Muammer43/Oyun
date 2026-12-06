@@ -19,6 +19,8 @@ func setup(main_node: Node) -> void:
 	Game.autosave_enabled = false
 	if args.has("lang"):
 		Loc.set_language(String(args["lang"]))
+	if args.has("lowperf"):
+		Game.settings["low_perf"] = true
 	_build_scenario(String(args.get("scenario", "fresh")))
 
 
@@ -91,6 +93,11 @@ func _process(_d: float) -> void:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
 		img.save_png(ProjectSettings.globalize_path(path))
 		print("shot saved: ", path, " ", img.get_size())
-		print("render stats: fps=%d static_mem=%.1fMB nodes=%d sim_step_us=%d" % [Engine.get_frames_per_second(),
-			OS.get_static_memory_usage() / 1048576.0, get_tree().get_node_count(), Game.last_step_usec])
+		var view_draw := -1
+		var main := get_tree().root.get_node_or_null("Main")
+		if main != null and main.get("view") != null:
+			view_draw = int(main.view.draw_usec_avg)
+			print("static_redraws=%d frames=%d" % [main.view.static_redraws, _frames])
+		print("render stats: fps=%d static_mem=%.1fMB nodes=%d sim_step_us=%d view_draw_avg_us=%d" % [Engine.get_frames_per_second(),
+			OS.get_static_memory_usage() / 1048576.0, get_tree().get_node_count(), Game.last_step_usec, view_draw])
 		get_tree().quit()

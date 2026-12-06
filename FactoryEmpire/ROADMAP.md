@@ -3,7 +3,7 @@
 | Version | Theme | Status |
 |---|---|---|
 | V0.1 | Factory Core — engine, wood line, upgrades, cash, bottlenecks, save, base UI, tests | **done** (see PROJECT_STATE.md) |
-| V0.2 | Industrial World — iso factory, belts, animations, warehouses, logistics, pro UI | **partial**: iso view, belts, machine animations, trucks, warehouses, UI done; forklifts, robot carriers, upgradeable vehicles, truck-batch raw deliveries missing |
+| V0.2 | Industrial World — iso factory, belts, animations, warehouses, logistics, pro UI | **in progress**: realistic machine/product/conveyor art, tier stages, forklift + trucks (visual) done; robot carriers, upgradeable vehicle fleet, truck-batch raw deliveries missing |
 | V0.3 | Automation Revolution — workers, managers, automation levels 1–8, research center | not started (per-station operators exist) |
 | V0.4 | Factory Expansion — Metal & Food in UI, multi-factory map, inter-factory progression | data + engine ready |
 | V0.5 | Monetization — AdMob (test IDs), rewarded/interstitial/banner, frequency engine, UMP, analytics | not started |

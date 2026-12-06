@@ -7,6 +7,9 @@
   untested. First action of the next session with a device: install and run
   the checklist in NEXT_PHASE.md.
 - Performance targets (60 FPS, battery, RAM) are **not** measured on devices.
+  The 0.2.0-alpha art draws many more shapes; desktop-container script time
+  for the late-game factory is ~2.5 ms per 30 Hz tick. A low-end phone may need
+  low-performance mode (fewer details/items) until measured.
   Only desktop-container CPU timings of the simulation exist (TEST_REPORT.md).
 - Screenshots are real Godot renders but via Mesa software OpenGL on Xvfb.
 

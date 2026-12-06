@@ -15,8 +15,11 @@
 - Raw deliveries in truck batches (makes the raw-material store meaningful;
   re-enable its upgrade row), with analyzer + tests updated together.
 - Warehouse buildings drawn in the world with fill gauges; tap → upgrade sheet.
-- Machine visual stages per tier (shapes, not only trim/lights), smoke/steam/
-  spark pooling with the particle cap; factory expansion animation on unlock.
+- (done in 0.2.0-alpha: realistic machine models and tier stages.) Remaining
+  visuals: factory expansion animation on unlock, per-machine idle/blocked
+  poses, Metal/Food machine models when those factories open.
+- Measure the factory view on a real phone (dev panel / capture reports
+  `view_draw_avg_us`); if needed lower REDRAW_HZ or item counts.
 - Object pooling for belt items if counts grow (current: ≤9 drawn per belt).
 
 ## V0.3 — Automation Revolution
