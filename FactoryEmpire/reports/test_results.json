@@ -1,167 +1,167 @@
 {
   "checks": 346,
-  "date": "2026-12-06T18:09:47",
+  "date": "2026-12-06T18:13:03",
   "engine": "4.7.2-stable (official)",
   "failed_checks": 0,
   "passed": 50,
   "results": [
     {
       "failures": [],
-      "ms": 0.168,
+      "ms": 0.223,
       "passed": true,
       "suite": "test_economy.gd",
       "test": "test_upgrade_cost_is_geometric"
     },
     {
       "failures": [],
-      "ms": 0.216,
+      "ms": 0.215,
       "passed": true,
       "suite": "test_economy.gd",
       "test": "test_rate_multiplier_monotonic_with_milestones"
     },
     {
       "failures": [],
-      "ms": 0.062,
+      "ms": 0.061,
       "passed": true,
       "suite": "test_economy.gd",
       "test": "test_tiers"
     },
     {
       "failures": [],
-      "ms": 160.708,
+      "ms": 158.981,
       "passed": true,
       "suite": "test_economy.gd",
       "test": "test_negative_balance_prevented"
     },
     {
       "failures": [],
-      "ms": 0.336,
+      "ms": 0.301,
       "passed": true,
       "suite": "test_economy.gd",
       "test": "test_cannot_skip_unlock_order"
     },
     {
       "failures": [],
-      "ms": 0.221,
+      "ms": 0.216,
       "passed": true,
       "suite": "test_economy.gd",
       "test": "test_level_cap"
     },
     {
       "failures": [],
-      "ms": 0.036,
+      "ms": 0.039,
       "passed": true,
       "suite": "test_economy.gd",
       "test": "test_big_number_format"
     },
     {
       "failures": [],
-      "ms": 6.168,
+      "ms": 6.249,
       "passed": true,
       "suite": "test_economy.gd",
       "test": "test_big_number_math_stays_finite"
     },
     {
       "failures": [],
-      "ms": 0.284,
+      "ms": 0.28,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_initial_state"
     },
     {
       "failures": [],
-      "ms": 18.612,
+      "ms": 19.048,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_raw_material_consumption_and_conservation"
     },
     {
       "failures": [],
-      "ms": 33.913,
+      "ms": 30.615,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_machine_capacity_limit"
     },
     {
       "failures": [],
-      "ms": 84.021,
+      "ms": 83.558,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_storage_full_blocks_line"
     },
     {
       "failures": [],
-      "ms": 7.063,
+      "ms": 6.615,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_energy_shortage_throttles_not_stops"
     },
     {
       "failures": [],
-      "ms": 1.793,
+      "ms": 1.627,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_no_cash_stops_raw_purchase_safely"
     },
     {
       "failures": [],
-      "ms": 4.812,
+      "ms": 4.803,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_manual_station_needs_taps"
     },
     {
       "failures": [],
-      "ms": 18.8,
+      "ms": 18.836,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_automation_runs_continuously"
     },
     {
       "failures": [],
-      "ms": 359.415,
+      "ms": 351.816,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_full_wood_chain_conversion"
     },
     {
       "failures": [],
-      "ms": 526.966,
+      "ms": 460.115,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_fps_independence"
     },
     {
       "failures": [],
-      "ms": 155.185,
+      "ms": 151.008,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_other_factories_run_on_same_engine"
     },
     {
       "failures": [],
-      "ms": 9.998,
+      "ms": 9.621,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_save_roundtrip_of_sim"
     },
     {
       "failures": [],
-      "ms": 0.239,
+      "ms": 0.23,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_from_dict_sanitizes_bad_values"
     },
     {
       "failures": [],
-      "ms": 6.95,
+      "ms": 6.72,
       "passed": true,
       "suite": "test_simulation.gd",
       "test": "test_supply_is_demand_driven"
     },
     {
       "failures": [],
-      "ms": 4620.984,
+      "ms": 4376.547,
       "passed": true,
       "suite": "test_bottleneck.gd",
       "test": "test_analytic_throughput_matches_simulation"
@@ -175,133 +175,133 @@
     },
     {
       "failures": [],
-      "ms": 0.266,
+      "ms": 0.261,
       "passed": true,
       "suite": "test_bottleneck.gd",
       "test": "test_bottleneck_considers_conversion_ratios"
     },
     {
       "failures": [],
-      "ms": 0.29,
+      "ms": 0.314,
       "passed": true,
       "suite": "test_bottleneck.gd",
       "test": "test_manual_station_reported_as_worker_shortage"
     },
     {
       "failures": [],
-      "ms": 59.389,
+      "ms": 59.099,
       "passed": true,
       "suite": "test_bottleneck.gd",
       "test": "test_warnings_power_and_storage"
     },
     {
       "failures": [],
-      "ms": 594.665,
+      "ms": 554.04,
       "passed": true,
       "suite": "test_bottleneck.gd",
       "test": "test_upgrade_prediction_matches_simulation"
     },
     {
       "failures": [],
-      "ms": 0.471,
+      "ms": 0.476,
       "passed": true,
       "suite": "test_bottleneck.gd",
       "test": "test_unlock_prediction_increases_income"
     },
     {
       "failures": [],
-      "ms": 0.393,
+      "ms": 0.385,
       "passed": true,
       "suite": "test_bottleneck.gd",
       "test": "test_tied_bottlenecks_group_prediction"
     },
     {
       "failures": [],
-      "ms": 422.675,
+      "ms": 403.855,
       "passed": true,
       "suite": "test_bottleneck.gd",
       "test": "test_new_machine_is_additive"
     },
     {
       "failures": [],
-      "ms": 358.725,
+      "ms": 307.587,
       "passed": true,
       "suite": "test_bottleneck.gd",
       "test": "test_dock_saturation_backs_up_line"
     },
     {
       "failures": [],
-      "ms": 0.909,
+      "ms": 0.616,
       "passed": true,
       "suite": "test_bottleneck.gd",
       "test": "test_energy_wall_bundle_prediction"
     },
     {
       "failures": [],
-      "ms": 0.186,
+      "ms": 0.131,
       "passed": true,
       "suite": "test_offline.gd",
       "test": "test_clock_protection"
     },
     {
       "failures": [],
-      "ms": 167.177,
+      "ms": 144.138,
       "passed": true,
       "suite": "test_offline.gd",
       "test": "test_offline_income_uses_real_capacity_at_60_percent"
     },
     {
       "failures": [],
-      "ms": 153.751,
+      "ms": 151.065,
       "passed": true,
       "suite": "test_offline.gd",
       "test": "test_offline_respects_storage_and_manual"
     },
     {
       "failures": [],
-      "ms": 350.377,
+      "ms": 341.483,
       "passed": true,
       "suite": "test_offline.gd",
       "test": "test_offline_8h_performance"
     },
     {
       "failures": [],
-      "ms": 0.516,
+      "ms": 0.521,
       "passed": true,
       "suite": "test_save.gd",
       "test": "test_encode_decode_roundtrip"
     },
     {
       "failures": [],
-      "ms": 2.061,
+      "ms": 2.076,
       "passed": true,
       "suite": "test_save.gd",
       "test": "test_write_and_read"
     },
     {
       "failures": [],
-      "ms": 0.294,
+      "ms": 0.328,
       "passed": true,
       "suite": "test_save.gd",
       "test": "test_checksum_detects_tampering"
     },
     {
       "failures": [],
-      "ms": 1.844,
+      "ms": 1.874,
       "passed": true,
       "suite": "test_save.gd",
       "test": "test_corrupt_main_recovers_from_backup"
     },
     {
       "failures": [],
-      "ms": 0.424,
+      "ms": 0.481,
       "passed": true,
       "suite": "test_save.gd",
       "test": "test_both_corrupt_reports_without_crash"
     },
     {
       "failures": [],
-      "ms": 0.422,
+      "ms": 0.378,
       "passed": true,
       "suite": "test_save.gd",
       "test": "test_migration_from_v1"
@@ -315,42 +315,42 @@
     },
     {
       "failures": [],
-      "ms": 1.231,
+      "ms": 1.214,
       "passed": true,
       "suite": "test_save.gd",
       "test": "test_leftover_tmp_does_not_break_load"
     },
     {
       "failures": [],
-      "ms": 8.625,
+      "ms": 8.442,
       "passed": true,
       "suite": "test_quests.gd",
       "test": "test_tutorial_flow_is_completable_by_play"
     },
     {
       "failures": [],
-      "ms": 0.319,
+      "ms": 0.283,
       "passed": true,
       "suite": "test_quests.gd",
       "test": "test_reward_only_once"
     },
     {
       "failures": [],
-      "ms": 0.365,
+      "ms": 0.32,
       "passed": true,
       "suite": "test_quests.gd",
       "test": "test_all_quest_types_valid"
     },
     {
       "failures": [],
-      "ms": 2380.233,
+      "ms": 2252.554,
       "passed": true,
       "suite": "test_performance.gd",
       "test": "test_sim_step_cost"
     },
     {
       "failures": [],
-      "ms": 4984.706,
+      "ms": 4925.353,
       "passed": true,
       "suite": "test_performance.gd",
       "test": "test_long_run_stability"

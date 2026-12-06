@@ -1,0 +1,17 @@
+{
+ "checks": [
+  ["Debug APK export (`Android Debug APK` preset, Godot 4.7.2 templates)", "OK: builds/FactoryEmpire_V0.1_debug.apk, 57.9 MB; apksigner verify OK (Godot debug key); package com.nexusgamestudio.factoryempire, versionCode 1 / 0.1.0, minSdk 24, targetSdk 36, arm64-v8a + armeabi-v7a, only permission VIBRATE; tests/ and lab/ not packaged"],
+  ["Release AAB export (`Android Release AAB`, gradle build)", "OK: builds/FactoryEmpire_V0.1_release.aab, 52.6 MB; jarsigner verify OK. Signed with a LOCAL TEST upload key only - not a production key, not uploaded anywhere"],
+  ["Headless game boot (all scenarios fresh/early/mid/late, EN + TR)", "OK: no script errors or warnings in the log"],
+  ["Rendered screenshots (Xvfb + software OpenGL3)", "OK: reports/shots/*.png - factory view, upgrades, quests, machine sheet, offline modal, settings, EN and TR"],
+  ["Turkish UI review of screenshots", "OK: all visible strings translated, no overflow seen in 1080x1920"],
+  ["Render stats, late scenario, software GL in a shared container", "34 FPS, 52.7 MB static memory, 55 nodes - container measurement only, NOT a device result"]
+ ],
+ "not_done": [
+  "Run on a real Android device (no device in this environment) - touch feel, FPS, memory, thermals and battery are unmeasured.",
+  "Android lifecycle on device (background/foreground, process kill) - covered only by headless tests of the save/offline logic.",
+  "Ad tests - V0.1 contains no ad SDK (planned for V0.5, test IDs only in debug).",
+  "Purchase tests - no IAP in V0.1.",
+  "Install-size and startup-time measurements on device."
+ ]
+}
