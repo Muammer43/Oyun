@@ -49,7 +49,8 @@ func test_storage_full_blocks_line() -> void:
 	check_near(float(s.buffers["plank"]), cap, 0.001, "finished storage filled to capacity")
 	check_eq(String(s.stations[1]["status"]), "blocked", "saw blocked")
 	check(float(s.buffers["log"]) <= s.capacity("log") + 0.0001, "raw within capacity")
-	check_eq(String(s.stations[0]["status"]), "blocked", "supply blocked by full raw storage")
+	check(float(s.buffers["log"]) <= s.supply_target_stock() + 0.0001, "supply does not overbuy")
+	check_near(float(s.stats["raw_cost_total"]), float(s.stats["produced"]["log"]), 0.0001, "only purchased logs paid")
 	check_eq(String(s.stations[s.dock_index()]["status"]), "manual", "dock waiting for operator")
 
 
@@ -121,7 +122,9 @@ func test_full_wood_chain_conversion() -> void:
 	run(s, 300.0)
 	var logs_consumed: float = float(s.stats["produced"]["log"]) - float(s.buffers["log"])
 	# 1 log -> 2 plank -> 2 planed -> 1 part -> 0.5 raw furn -> 0.5 furn -> 0.5 packed
-	var final_equiv: float = float(s.stats["produced"]["packed_furniture"])
+	var final_equiv: float = float(s.stats["produced"]["packed_furniture"]) \
+		+ float(s.stats["sold"]["plank"]) * 0.25 + float(s.stats["sold"]["planed_plank"]) * 0.25 \
+		+ float(s.stats["sold"]["furniture_part"]) * 0.5 + float(s.stats["sold"]["raw_furniture"]) + float(s.stats["sold"]["furniture"])
 	var wip_equiv: float = float(s.buffers["plank"]) * 0.25 + float(s.buffers["planed_plank"]) * 0.25 \
 		+ float(s.buffers["furniture_part"]) * 0.5 + float(s.buffers["raw_furniture"]) + float(s.buffers["furniture"])
 	check_rel(final_equiv + wip_equiv, logs_consumed * 0.5, 0.001, "mass balance across 6 stages")
@@ -184,3 +187,14 @@ func test_from_dict_sanitizes_bad_values() -> void:
 	check_eq(int(t.stations[1]["level"]), 1, "level clamped low")
 	check(not t.stations[3]["unlocked"], "cannot be unlocked past a locked station")
 	check_eq(t.grid_level, 1)
+
+
+func test_supply_is_demand_driven() -> void:
+	var s := new_sim()
+	s.cash = 20.0
+	run(s, 30.0)
+	# saw is manual and idle: supply only stocks the reorder target
+	check_near(float(s.buffers["log"]), s.supply_target_stock(), 0.0001, "stock at target")
+	check(s.cash >= 20.0 - s.supply_target_stock() - 0.0001, "starting cash not sunk into inventory")
+	s.stations[1]["level"] = 40
+	check(s.supply_target_stock() <= s.capacity("log"), "target bounded by storage")

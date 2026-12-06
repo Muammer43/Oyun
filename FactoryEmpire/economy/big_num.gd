@@ -45,7 +45,11 @@ static func fmt(value: float, decimals: int = 2) -> String:
 
 
 static func money(value: float) -> String:
-	return "$" + fmt(value)
+	if absf(value) < 0.05:
+		return "$0"
+	if value < 0.0:
+		return "-$" + fmt(-value)
+	return "$" + fmt(absf(value))
 
 
 static func duration(seconds: float) -> String:

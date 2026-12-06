@@ -1,49 +1,201 @@
 {
-  "id": "wood_workshop",
-  "name_key": "factory.wood_workshop",
-  "playable": true,
-  "theme": {"floor": "#d9c9a8", "floor_alt": "#cfbd98", "accent": "#b5651d"},
-  "resources": {
-    "log":              {"name_key": "res.log",              "category": "raw", "price": 0,   "color": "#7a4a22"},
-    "plank":            {"name_key": "res.plank",            "category": "wip", "price": 1.5, "color": "#d6a35c"},
-    "planed_plank":     {"name_key": "res.planed_plank",     "category": "wip", "price": 3,   "color": "#ecc58a"},
-    "furniture_part":   {"name_key": "res.furniture_part",   "category": "wip", "price": 9,   "color": "#c98b4a"},
-    "raw_furniture":    {"name_key": "res.raw_furniture",    "category": "wip", "price": 22,  "color": "#a0703c"},
-    "furniture":        {"name_key": "res.furniture",        "category": "wip", "price": 40,  "color": "#3f7cac"},
-    "packed_furniture": {"name_key": "res.packed_furniture", "category": "wip", "price": 60,  "color": "#c8a165"}
+ "id": "wood_workshop",
+ "name_key": "factory.wood_workshop",
+ "playable": true,
+ "theme": {
+  "floor": "#d9c9a8",
+  "floor_alt": "#cfbd98",
+  "accent": "#b5651d"
+ },
+ "resources": {
+  "log": {
+   "name_key": "res.log",
+   "category": "raw",
+   "price": 0,
+   "color": "#7a4a22"
   },
-  "stations": [
-    {"id": "log_supply", "type": "supply", "name_key": "st.log_supply", "visual": "supply",
-     "output": {"log": 1}, "unit_cost": 1.0, "base_rate": 1.2,
-     "unlock_cost": 0, "upgrade_base": 8, "upgrade_growth": 1.14,
-     "energy_kw": 0, "automation_cost": 0, "starts_automated": true, "color": "#6d8b4e"},
-    {"id": "saw", "type": "process", "name_key": "st.saw", "visual": "saw",
-     "input": {"log": 1}, "output": {"plank": 2}, "base_rate": 0.5,
-     "unlock_cost": 0, "upgrade_base": 6, "upgrade_growth": 1.15,
-     "energy_kw": 2, "automation_cost": 12, "color": "#c0392b"},
-    {"id": "planer", "type": "process", "name_key": "st.planer", "visual": "planer",
-     "input": {"plank": 1}, "output": {"planed_plank": 1}, "base_rate": 1.0,
-     "unlock_cost": 120, "upgrade_base": 30, "upgrade_growth": 1.15,
-     "energy_kw": 3, "automation_cost": 20, "color": "#d68910"},
-    {"id": "cnc", "type": "process", "name_key": "st.cnc", "visual": "cnc",
-     "input": {"planed_plank": 2}, "output": {"furniture_part": 1}, "base_rate": 0.5,
-     "unlock_cost": 900, "upgrade_base": 200, "upgrade_growth": 1.15,
-     "energy_kw": 5, "automation_cost": 120, "color": "#2e86c1"},
-    {"id": "assembly", "type": "process", "name_key": "st.assembly", "visual": "assembly",
-     "input": {"furniture_part": 2}, "output": {"raw_furniture": 1}, "base_rate": 0.25,
-     "unlock_cost": 6000, "upgrade_base": 1500, "upgrade_growth": 1.15,
-     "energy_kw": 6, "automation_cost": 800, "color": "#7d3c98"},
-    {"id": "paint", "type": "process", "name_key": "st.paint", "visual": "paint",
-     "input": {"raw_furniture": 1}, "output": {"furniture": 1}, "base_rate": 0.25,
-     "unlock_cost": 40000, "upgrade_base": 10000, "upgrade_growth": 1.15,
-     "energy_kw": 6, "automation_cost": 5000, "color": "#17a589"},
-    {"id": "packer", "type": "process", "name_key": "st.packer", "visual": "packer",
-     "input": {"furniture": 1}, "output": {"packed_furniture": 1}, "base_rate": 0.25,
-     "unlock_cost": 250000, "upgrade_base": 60000, "upgrade_growth": 1.15,
-     "energy_kw": 8, "automation_cost": 30000, "color": "#a04000"},
-    {"id": "dock", "type": "sales", "name_key": "st.dock", "visual": "dock",
-     "base_rate": 1.5,
-     "unlock_cost": 0, "upgrade_base": 10, "upgrade_growth": 1.14,
-     "energy_kw": 0.5, "automation_cost": 25, "color": "#566573"}
-  ]
+  "plank": {
+   "name_key": "res.plank",
+   "category": "wip",
+   "price": 1.5,
+   "color": "#d6a35c"
+  },
+  "planed_plank": {
+   "name_key": "res.planed_plank",
+   "category": "wip",
+   "price": 3,
+   "color": "#ecc58a"
+  },
+  "furniture_part": {
+   "name_key": "res.furniture_part",
+   "category": "wip",
+   "price": 9,
+   "color": "#c98b4a"
+  },
+  "raw_furniture": {
+   "name_key": "res.raw_furniture",
+   "category": "wip",
+   "price": 22,
+   "color": "#a0703c"
+  },
+  "furniture": {
+   "name_key": "res.furniture",
+   "category": "wip",
+   "price": 40,
+   "color": "#3f7cac"
+  },
+  "packed_furniture": {
+   "name_key": "res.packed_furniture",
+   "category": "wip",
+   "price": 60,
+   "color": "#c8a165"
+  }
+ },
+ "stations": [
+  {
+   "id": "log_supply",
+   "type": "supply",
+   "name_key": "st.log_supply",
+   "visual": "supply",
+   "output": {
+    "log": 1
+   },
+   "unit_cost": 1.0,
+   "base_rate": 1.2,
+   "unlock_cost": 0,
+   "upgrade_base": 10.0,
+   "upgrade_growth": 1.12,
+   "energy_kw": 0,
+   "automation_cost": 0,
+   "starts_automated": true,
+   "color": "#6d8b4e"
+  },
+  {
+   "id": "saw",
+   "type": "process",
+   "name_key": "st.saw",
+   "visual": "saw",
+   "input": {
+    "log": 1
+   },
+   "output": {
+    "plank": 2
+   },
+   "base_rate": 0.5,
+   "unlock_cost": 0,
+   "upgrade_base": 8.0,
+   "upgrade_growth": 1.12,
+   "energy_kw": 2,
+   "automation_cost": 12,
+   "color": "#c0392b"
+  },
+  {
+   "id": "planer",
+   "type": "process",
+   "name_key": "st.planer",
+   "visual": "planer",
+   "input": {
+    "plank": 1
+   },
+   "output": {
+    "planed_plank": 1
+   },
+   "base_rate": 1.0,
+   "unlock_cost": 120.0,
+   "upgrade_base": 40.0,
+   "upgrade_growth": 1.12,
+   "energy_kw": 3,
+   "automation_cost": 18,
+   "color": "#d68910"
+  },
+  {
+   "id": "cnc",
+   "type": "process",
+   "name_key": "st.cnc",
+   "visual": "cnc",
+   "input": {
+    "planed_plank": 2
+   },
+   "output": {
+    "furniture_part": 1
+   },
+   "base_rate": 0.5,
+   "unlock_cost": 2000.0,
+   "upgrade_base": 250.0,
+   "upgrade_growth": 1.12,
+   "energy_kw": 5,
+   "automation_cost": 300,
+   "color": "#2e86c1"
+  },
+  {
+   "id": "assembly",
+   "type": "process",
+   "name_key": "st.assembly",
+   "visual": "assembly",
+   "input": {
+    "furniture_part": 2
+   },
+   "output": {
+    "raw_furniture": 1
+   },
+   "base_rate": 0.25,
+   "unlock_cost": 20000.0,
+   "upgrade_base": 2000.0,
+   "upgrade_growth": 1.12,
+   "energy_kw": 6,
+   "automation_cost": 3000,
+   "color": "#7d3c98"
+  },
+  {
+   "id": "paint",
+   "type": "process",
+   "name_key": "st.paint",
+   "visual": "paint",
+   "input": {
+    "raw_furniture": 1
+   },
+   "output": {
+    "furniture": 1
+   },
+   "base_rate": 0.25,
+   "unlock_cost": 200000.0,
+   "upgrade_base": 15000.0,
+   "upgrade_growth": 1.12,
+   "energy_kw": 6,
+   "automation_cost": 30000,
+   "color": "#17a589"
+  },
+  {
+   "id": "packer",
+   "type": "process",
+   "name_key": "st.packer",
+   "visual": "packer",
+   "input": {
+    "furniture": 1
+   },
+   "output": {
+    "packed_furniture": 1
+   },
+   "base_rate": 0.25,
+   "unlock_cost": 2000000.0,
+   "upgrade_base": 100000.0,
+   "upgrade_growth": 1.12,
+   "energy_kw": 8,
+   "automation_cost": 300000,
+   "color": "#a04000"
+  },
+  {
+   "id": "dock",
+   "type": "sales",
+   "name_key": "st.dock",
+   "visual": "dock",
+   "base_rate": 1.5,
+   "unlock_cost": 0,
+   "upgrade_base": 12.0,
+   "upgrade_growth": 1.12,
+   "energy_kw": 0.5,
+   "automation_cost": 25,
+   "color": "#566573"
+  }
+ ]
 }

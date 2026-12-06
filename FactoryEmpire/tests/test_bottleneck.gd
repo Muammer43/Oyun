@@ -13,9 +13,18 @@ func _prep(upto: int) -> FactorySim:
 
 func _measure_sold_rate(s: FactorySim, warm: float, window: float) -> float:
 	run(s, warm)
-	var u0: float = s.stats["sold_units"]
+	var res := s.end_resource()
+	var u0: float = s.stats["sold"][res]
 	run(s, window)
-	return (float(s.stats["sold_units"]) - u0) / window
+	return (float(s.stats["sold"][res]) - u0) / window
+
+
+## Net cash income per second measured from the running simulation.
+func _measure_income(s: FactorySim, warm: float, window: float) -> float:
+	run(s, warm)
+	var c0 := s.cash
+	run(s, window)
+	return (s.cash - c0) / window
 
 
 func test_analytic_throughput_matches_simulation() -> void:
@@ -25,8 +34,14 @@ func test_analytic_throughput_matches_simulation() -> void:
 			s.stations[i]["level"] = 1 + (i * 7) % 13
 		s._update_energy()
 		var a := BottleneckAnalyzer.analyze(s)
+		var s2 := _prep(upto)
+		for i in s2.station_count():
+			s2.stations[i]["level"] = 1 + (i * 7) % 13
+		s2._update_energy()
 		var measured := _measure_sold_rate(s, 300.0, 300.0)
-		check_rel(measured, float(a["throughput"]), 0.03, "chain upto %d" % upto)
+		check_rel(measured, float(a["throughput"]), 0.03, "end product rate, chain upto %d" % upto)
+		var inc := _measure_income(s2, 300.0, 300.0)
+		check_rel(inc, float(a["income_per_sec"]), 0.03, "net income, chain upto %d" % upto)
 
 
 func test_identifies_bottleneck_station() -> void:
@@ -49,7 +64,8 @@ func test_bottleneck_considers_conversion_ratios() -> void:
 	var mn := INF
 	for k in caps.keys():
 		mn = minf(mn, float(caps[k]))
-	check_near(float(a["throughput"]), mn, 0.000001, "throughput = min converted capacity")
+	check_near(float(a["chain_capacity"]), mn, 0.000001, "chain capacity = min converted capacity")
+	check(float(a["throughput"]) <= float(a["chain_capacity"]) + 0.000001, "end output never above chain capacity")
 	# supply: 1.2 logs/s * (2 planks * 1 * 1/2) = 1.2 parts/s
 	check_near(float(caps[0]), 1.2 * s.prod_mult * 1.0, 0.0001, "supply converted to final units")
 
@@ -60,6 +76,7 @@ func test_manual_station_reported_as_worker_shortage() -> void:
 	check(a["manual"].has(1), "saw manual")
 	check(a["manual"].has(s.dock_index()), "dock manual")
 	check_near(float(a["throughput"]), 0.0, 0.0000001)
+	check_near(float(a["income_per_sec"]), 0.0, 0.0000001, "manual line earns nothing")
 	var w := BottleneckAnalyzer.warnings(s)
 	var keys := w.map(func(x): return x["key"])
 	check(keys.has("warn.worker_shortage"), "worker shortage warning")
@@ -103,9 +120,9 @@ func test_upgrade_prediction_matches_simulation() -> void:
 	var up := _prep_unique()
 	up.stations[b]["level"] = int(up.stations[b]["level"]) + 1
 	up._update_energy()
-	var r0 := _measure_sold_rate(base, 300.0, 300.0)
-	var r1 := _measure_sold_rate(up, 300.0, 300.0)
-	var sim_delta_per_min := (r1 - r0) * float(a["net_per_final"]) * 60.0
+	var r0 := _measure_income(base, 300.0, 300.0)
+	var r1 := _measure_income(up, 300.0, 300.0)
+	var sim_delta_per_min := (r1 - r0) * 60.0
 	check_rel(sim_delta_per_min, predicted, 0.08, "predicted delta vs simulated delta")
 
 
@@ -113,3 +130,61 @@ func test_unlock_prediction_increases_income() -> void:
 	var s := _prep(1)
 	var d := BottleneckAnalyzer.predict_delta_per_min(s, {"unlock": 2, "automate": 2})
 	check(d > 0.0, "planer raises income per minute: %f" % d)
+
+
+func test_tied_bottlenecks_group_prediction() -> void:
+	var s := _prep(3)   # saw, planer, cnc all 0.5 parts/s at level 1
+	var a := BottleneckAnalyzer.analyze(s)
+	check(a["bottleneck_group"].size() >= 2, "tie detected: %s" % str(a["bottleneck_group"]))
+	var g := BottleneckAnalyzer.predict_group_upgrade(s)
+	check(float(g["gain"]) > 0.0, "group upgrade gains")
+	var cost := 0.0
+	for i in g["stations"]:
+		cost += s.upgrade_cost(int(i))
+	check_near(float(g["cost"]), cost, 0.0001, "group cost")
+
+
+func test_new_machine_is_additive() -> void:
+	# Unlocking a level-1 machine behind a strong line must not reduce income:
+	# what it cannot process yet is sold as surplus.
+	var s := _prep(2)
+	for i in s.station_count():
+		s.stations[i]["level"] = 30
+	s.stations[3]["level"] = 1   # the newly built CNC starts at level 1
+	s._update_energy()
+	var before := BottleneckAnalyzer.analyze(s)
+	var after := BottleneckAnalyzer.analyze(s, {"unlock": 3, "automate": 3})
+	check(float(after["income_per_sec"]) >= float(before["income_per_sec"]), "unlock never lowers income")
+	check(float(after["sold"].get("planed_plank", 0.0)) > 0.0, "surplus planed planks are sold")
+	# and the simulation agrees
+	s.stations[3]["unlocked"] = true
+	s.stations[3]["automated"] = true
+	s._update_energy()
+	check_rel(_measure_income(s, 300.0, 300.0), float(after["income_per_sec"]), 0.03, "sim income with surplus sales")
+
+
+func test_dock_saturation_backs_up_line() -> void:
+	var s := _prep(2)
+	s.warehouse_levels = {"raw": 3, "wip": 3, "finished": 3}   # realistic stores: fill quickly
+	s.stations[0]["level"] = 40
+	s.stations[1]["level"] = 40
+	s._update_energy()
+	var a := BottleneckAnalyzer.analyze(s)
+	check_near(float(a["dock_used"]), float(a["dock_capacity"]), 0.0001, "dock saturated")
+	check_rel(_measure_income(s, 300.0, 300.0), float(a["income_per_sec"]), 0.03, "income with saturated dock")
+
+
+func test_energy_wall_bundle_prediction() -> void:
+	var s := _prep(3)
+	s.stations[3]["level"] = 10
+	# grid exactly at the edge: demand fits now, any upgrade overloads it
+	s.grid_level = 1
+	while EconomyRules.grid_capacity(s.grid_level, s.econ) < s.energy_demand:
+		s.grid_level += 1
+	s._update_energy()
+	var plain := BottleneckAnalyzer.predict_station_upgrade(s, 3)
+	var wp := BottleneckAnalyzer.predict_upgrade_with_power(s, 3)
+	if s.energy_demand - s.station_energy(3) + s.station_energy(3, 11) > s.energy_capacity:
+		check(int(wp["grid_levels"]) >= 1, "bundle adds grid levels")
+		check(float(wp["gain"]) > plain, "bundle better than plain upgrade under energy wall")
+	check(float(wp["gain"]) > 0.0, "bundle gain positive")

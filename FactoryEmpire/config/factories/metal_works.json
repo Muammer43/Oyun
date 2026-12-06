@@ -12,15 +12,15 @@
   "stations": [
     {"id": "ore_supply", "type": "supply", "name_key": "st.ore_supply", "visual": "supply",
      "output": {"ore": 1}, "unit_cost": 4.0, "base_rate": 1.0, "unlock_cost": 0,
-     "upgrade_base": 400, "upgrade_growth": 1.14, "energy_kw": 0, "automation_cost": 0, "starts_automated": true, "color": "#6d8b4e"},
+     "upgrade_base": 400, "upgrade_growth": 1.10, "energy_kw": 0, "automation_cost": 0, "starts_automated": true, "color": "#6d8b4e"},
     {"id": "smelter", "type": "process", "name_key": "st.smelter", "visual": "smelter",
      "input": {"ore": 2}, "output": {"ingot": 1}, "base_rate": 0.4, "unlock_cost": 0,
-     "upgrade_base": 500, "upgrade_growth": 1.15, "energy_kw": 10, "automation_cost": 1000, "color": "#cb4335"},
+     "upgrade_base": 500, "upgrade_growth": 1.10, "energy_kw": 10, "automation_cost": 1000, "color": "#cb4335"},
     {"id": "press", "type": "process", "name_key": "st.press", "visual": "press",
      "input": {"ingot": 1}, "output": {"metal_part": 3}, "base_rate": 0.4, "unlock_cost": 5000,
-     "upgrade_base": 2500, "upgrade_growth": 1.15, "energy_kw": 12, "automation_cost": 5000, "color": "#2874a6"},
+     "upgrade_base": 2500, "upgrade_growth": 1.10, "energy_kw": 12, "automation_cost": 5000, "color": "#2874a6"},
     {"id": "metal_dock", "type": "sales", "name_key": "st.dock", "visual": "dock",
-     "base_rate": 1.5, "unlock_cost": 0, "upgrade_base": 600, "upgrade_growth": 1.14,
+     "base_rate": 1.5, "unlock_cost": 0, "upgrade_base": 600, "upgrade_growth": 1.10,
      "energy_kw": 0.5, "automation_cost": 1500, "color": "#566573"}
   ]
 }

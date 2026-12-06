@@ -163,7 +163,7 @@ func _with_bottleneck_check(action: Callable) -> bool:
 	if ok:
 		var after := BottleneckAnalyzer.analyze(sim)
 		if int(before["bottleneck"]) >= 0 and int(after["bottleneck"]) != int(before["bottleneck"]) \
-				and float(after["throughput"]) > float(before["throughput"]) * 1.0001:
+				and float(after["income_per_sec"]) > float(before["income_per_sec"]) * 1.0001:
 			sim.stats["bottlenecks_resolved"] = int(sim.stats["bottlenecks_resolved"]) + 1
 			Analytics.log_event("bottleneck_resolved", {"station": sim.sdef(int(before["bottleneck"]))["id"]})
 			notify.emit(Loc.t("toast.bottleneck_resolved"), "good")
