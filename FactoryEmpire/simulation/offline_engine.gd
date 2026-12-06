@@ -3,7 +3,7 @@ extends RefCounted
 ## Offline Income Engine.
 ##
 ## Instead of multiplying a displayed income rate, the absence is replayed
-## through the real FactorySim (coarser steps, reduced efficiency), so
+## through the real FactorySim (large flow steps, reduced efficiency), so
 ## storage limits, raw material costs, manual stations and energy all apply.
 ## Manual stations do not work while the player is away.
 
@@ -46,8 +46,9 @@ static func simulate(sim: FactorySim, seconds: float, econ: Dictionary) -> Dicti
 	var prod0: Dictionary = sim.stats["produced"].duplicate()
 	var prev_mult := sim.prod_mult
 	sim.prod_mult = prev_mult * eff
-	# adaptive step: at most ~3000 steps whatever the duration
-	var dt := clampf(seconds / 3000.0, 0.5, 10.0)
+	# FactorySim.step is a flow step (step-size independent, tested), so a
+	# long absence can be replayed in a few hundred large steps.
+	var dt := clampf(seconds / 500.0, 0.5, 60.0)
 	var t := 0.0
 	while t < seconds:
 		var h := minf(dt, seconds - t)

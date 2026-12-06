@@ -107,7 +107,7 @@ static func analyze(sim: FactorySim, overrides: Dictionary = {}) -> Dictionary:
 			if float(caps[i]) <= throughput * (1.0 + 0.000001) + 0.0000001:
 				group.append(i)
 
-	# ---- steady-state flow model (mirrors FactorySim.step + _run_dock) ----
+	# ---- steady-state flow model (mirrors the flow step in FactorySim.step) ----
 	# cycles per second each station can actually run, given its inputs
 	var cyc := {}
 	for i in chain:

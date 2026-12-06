@@ -1,12 +1,22 @@
 # Changelog
 
 ## [0.1.0] — 2026-12-06 — "Factory Core"
+### Fixed (found by the 90-day economy lab)
+- Throughput loss with large steps or small storage: a station could only use
+  what was in its input buffer at the start of a step, so output per step was
+  capped at one buffer. Late-game 8 h offline credit was ~1.5-5 % of the
+  intended value; live play lost ~10 % with level-1 storage. Replaced with a
+  three-pass flow step; regression tests added (step sizes 0.1/1/10/60 s,
+  late-game offline, all factories vs analyzer). Offline 8 h replay now takes
+  ~0.1 s instead of ~0.35 s on desktop.
+
 ### Added
 - Godot 4.7.2 project (portrait, mobile renderer), autoload architecture.
 - Factory Simulation Engine: real material flow (supply → machines → dock),
   input/output ratios, finite buffers, demand-driven raw purchasing, energy
   demand vs grid capacity with proportional throttling, cash never negative,
-  fixed 0.1 s timestep with FPS-independent catch-up.
+  fixed 0.1 s timestep; flow step that is step-size independent (also used
+  for the offline replay with up to 60 s steps).
 - Shipping dock that sells the end product first and intermediate surplus with
   spare capacity (new machines are always additive).
 - Wood Workshop with 8 stations; Metal Works and Food Plant data (engine-tested,

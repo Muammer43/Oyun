@@ -198,3 +198,48 @@ func test_supply_is_demand_driven() -> void:
 	check(s.cash >= 20.0 - s.supply_target_stock() - 0.0001, "starting cash not sunk into inventory")
 	s.stations[1]["level"] = 40
 	check(s.supply_target_stock() <= s.capacity("log"), "target bounded by storage")
+
+
+## Regression: a step could move at most one buffer's capacity, so long steps
+## (offline replay, frame hitches) and fast late-game machines with small
+## storage lost most of their output. The flow step must be step-size
+## independent and equal the analyzer's steady state.
+func test_step_size_independence_late_game_small_storage() -> void:
+	var lv := {"log_supply": 66, "saw": 80, "planer": 80, "cnc": 80, "assembly": 68, "paint": 57, "packer": 57, "dock": 75}
+	var rates := []
+	for dt in [0.1, 1.0, 10.0, 60.0]:
+		var s := new_sim()
+		automate_all(s)
+		s.cash = 1e9
+		for i in s.station_count():
+			s.stations[i]["level"] = int(lv[String(s.sdef(i)["id"])])
+		s.grid_level = 40
+		s._update_energy()
+		run(s, 240.0, dt)
+		var c0 := s.cash
+		run(s, 600.0, dt)
+		rates.append((s.cash - c0) / 600.0)
+		if dt == 0.1:
+			check_rel(float(rates[0]), float(BottleneckAnalyzer.analyze(s)["income_per_sec"]), 0.01, "dt 0.1 equals analyzer")
+		for r in s.buffers.keys():
+			check(float(s.buffers[r]) >= 0.0 and float(s.buffers[r]) <= s.capacity(r) + 0.0001, "buffer %s in range at dt %s" % [r, dt])
+	for k in range(1, rates.size()):
+		check_rel(float(rates[k]), float(rates[0]), 0.01, "income independent of step size (case %d)" % k)
+
+
+## Surplus is sold most valuable first. Metal Works breaks the "prices rise
+## along the chain" pattern (1 ingot -> 3 parts), so check that the sim
+## matches the analyzer's price-ordered steady state on every factory.
+func test_surplus_priority_matches_analyzer_on_all_factories() -> void:
+	for id in ["wood_workshop", "metal_works", "food_plant"]:
+		var s := new_sim(id)
+		automate_all(s)
+		s.cash = 1e9
+		for i in s.station_count():
+			s.stations[i]["level"] = 5 + (i * 11) % 30
+		s.grid_level = 40
+		s._update_energy()
+		run(s, 300.0, 1.0)
+		var c0 := s.cash
+		run(s, 600.0, 1.0)
+		check_rel((s.cash - c0) / 600.0, float(BottleneckAnalyzer.analyze(s)["income_per_sec"]), 0.02, "%s sim vs analyzer" % id)

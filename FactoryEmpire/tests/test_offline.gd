@@ -60,3 +60,19 @@ func test_offline_8h_performance() -> void:
 	var ms := Time.get_ticks_msec() - t0
 	print("      offline 8h simulation: %d ms" % ms)
 	check(ms < 2000, "8h offline replay under 2s (%d ms)" % ms)
+
+
+## Regression for the coarse-step bug: 8 h offline at late-game machine levels
+## with level-1 storage must credit the full 60 % of steady-state income.
+func test_offline_late_game_small_storage() -> void:
+	var s := new_sim()
+	s.cash = 1e6
+	automate_all(s)
+	for i in s.station_count():
+		s.stations[i]["level"] = 70
+	s.grid_level = 40
+	s._update_energy()
+	run(s, 120.0)
+	var a := BottleneckAnalyzer.analyze(s)
+	var rep := OfflineEngine.simulate(s, 8.0 * 3600.0, econ())
+	check_rel(float(rep["cash_gained"]), float(a["income_per_sec"]) * 0.6 * 8.0 * 3600.0, 0.02, "8h late-game offline credit")

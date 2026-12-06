@@ -16,10 +16,14 @@ The Godot project lives in `FactoryEmpire/`.
   `analytics/analytics.gd` (`Analytics`, local-only backend).
 - `simulation/factory_sim.gd` — **the** production engine. Linear chain:
   `supply -> process stations -> sales dock`. Pure logic, no nodes, no
-  rendering. Driven at `sim_dt` (0.1 s) by `Game`; coarse catch-up step when
-  FPS drops, so output is FPS-independent (tested).
+  rendering. Driven at `sim_dt` (0.1 s) by `Game`. `step(dt)` is a *flow
+  step* (forward potential pass, price-ordered dock allocation, backward
+  space pass), so results are independent of the step size: 0.1 s, 10 s and
+  60 s steps give the same income (tested). Never go back to a per-step
+  "use what is in the buffer" model: it capped output at one buffer per step
+  and silently lost >90 % of late-game offline income.
 - `simulation/bottleneck_analyzer.gd` — steady-state flow model that MUST mirror
-  `FactorySim.step` + `_run_dock`. Every in-game prediction ("+$X/min") comes
+  `FactorySim.step`. Every in-game prediction ("+$X/min") comes
   from it. Tests compare it against long simulation runs (3 % tolerance). If you
   change the sim, change the analyzer and run the tests.
 - `simulation/offline_engine.gd` — replays offline time through the real sim

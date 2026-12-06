@@ -327,91 +327,180 @@ func _update_energy() -> void:
 	energy_factor = 1.0 if demand <= energy_capacity else energy_capacity / demand
 
 
-## Advance the simulation by dt seconds. Stations are evaluated downstream
-## first, so space freed by consumers is available to producers next step
-## (a deterministic one-step pipeline delay).
+## Advance the simulation by dt seconds.
+##
+## Flow step: rates are treated as constant during dt and material can move
+## through the whole chain within one step, so the result does not depend on
+## the step size (a long offline step gives the same flows as many short ones,
+## see tests). Three passes over the linear chain:
+##   1. forward  - potential cycles P[k]: own capacity, limited by the input
+##                 buffer plus what the previous station can deliver this step;
+##   2. dock     - sells the end product, then intermediate surplus above the
+##                 reserve the next machine needs, downstream (= most valuable,
+##                 checked by tests on all factory data) first, in one shared
+##                 shipping capacity;
+##   3. backward - actual cycles C[k]: limited by free output space plus what
+##                 downstream consumes or the dock sells this step.
+## BottleneckAnalyzer is the steady state of exactly this model.
 func step(dt: float) -> void:
 	if dt <= 0.0:
 		return
 	time_played += dt
-	var net := 0.0
 	var end_idx := end_station_index()
-	for i in range(stations.size() - 1, -1, -1):
-		var s: Dictionary = stations[i]
-		var d: Dictionary = sdef(i)
-		var typ := String(d["type"])
-		if not s["unlocked"] or (typ == "process" and i > end_idx):
-			s["util"] = 0.0
-			s["status"] = "locked"
+	var dock := dock_index()
+	for i in stations.size():
+		var typ := String(sdef(i)["type"])
+		if not stations[i]["unlocked"] or (typ == "process" and i > end_idx):
+			stations[i]["util"] = 0.0
+			stations[i]["status"] = "locked"
+	var chain := []
+	for k in range(0, end_idx + 1):
+		chain.append(k)
+	var n := chain.size()
+	var capc := []      # max cycles this step
+	var work := []
+	var fac := []
+	var res := []       # output resource of chain[k]
+	var oq := []
+	var iq := []        # input qty of chain[k] (k >= 1)
+	for k in n:
+		var d: Dictionary = sdef(k)
+		var f := energy_factor if float(d.get("energy_kw", 0.0)) > 0.0 else 1.0
+		var w := dt
+		if not stations[k]["unlocked"]:
+			w = 0.0
+		elif not stations[k]["automated"]:
+			w = minf(dt, float(stations[k]["charge"]))
+		fac.append(f)
+		work.append(w)
+		capc.append(station_rate(k) * f * w)
+		var o: Dictionary = d["output"]
+		res.append(String(o.keys()[0]))
+		oq.append(float(o.values()[0]))
+		iq.append(0.0 if k == 0 else float(d["input"].values()[0]))
+	var dd: Dictionary = sdef(dock)
+	var dfac := energy_factor if float(dd.get("energy_kw", 0.0)) > 0.0 else 1.0
+	var dwork := 0.0
+	if stations[dock]["unlocked"]:
+		dwork = dt if stations[dock]["automated"] else minf(dt, float(stations[dock]["charge"]))
+	var dcap := station_rate(dock) * dfac * dwork
+
+	# 1. forward: potential cycles
+	var unit_cost := float(sdef(0).get("unit_cost", 0.0))
+	var P := []
+	P.resize(n)
+	P[0] = float(capc[0])
+	if unit_cost > 0.0:
+		P[0] = minf(P[0], cash / unit_cost)
+	for k in range(1, n):
+		var avail: float = float(buffers[res[k - 1]]) + float(P[k - 1]) * float(oq[k - 1])
+		P[k] = minf(float(capc[k]), avail / float(iq[k]))
+
+	# 2 + 3. dock allocation and backward pass. Surplus selling is by price
+	# (most valuable first); since what upstream can offer depends on what
+	# downstream sells, the pass is repeated with the previous allocation as
+	# the priority budget (converges in 1-2 rounds on short chains; the last
+	# round is always feasible because it also caps by the budget left).
+	var e := n - 1
+	var s_end: float = maxf(0.0, minf(dcap, float(buffers[res[e]]) + float(P[e]) * float(oq[e])))
+	var left0 := dcap - s_end
+	var C := []
+	C.resize(n)
+	var sold := {}
+	var prev := {}
+	var reserve := [0.0]
+	for k in range(1, e):
+		reserve.append(surplus_reserve(k))
+	var supply_target := supply_target_stock()
+	for round in 3:
+		sold = {res[e]: s_end}
+		var left := left0
+		C[e] = minf(float(P[e]), maxf(0.0, capacity(res[e]) - float(buffers[res[e]]) + s_end) / float(oq[e]))
+		for k in range(e - 1, -1, -1):
+			var cons: float = float(C[k + 1]) * float(iq[k + 1])
+			var space: float
+			var u := 0.0
+			if k == 0:
+				space = maxf(0.0, supply_target - float(buffers[res[0]]))
+			else:
+				space = maxf(0.0, capacity(res[k]) - float(buffers[res[k]]))
+				var pk := price(res[k])
+				var higher := 0.0
+				for j in prev.keys():
+					var pj2 := price(j)
+					if j != res[k] and j != res[e] and (pj2 > pk or (pj2 == pk and res.find(j) > k)):
+						higher += float(prev[j])
+				var budget := minf(left, maxf(0.0, left0 - higher))
+				var q: float = float(buffers[res[k]]) + float(P[k]) * float(oq[k]) - cons - float(reserve[k])
+				u = clampf(q, 0.0, budget)
+				left -= u
+				sold[res[k]] = u
+			C[k] = minf(float(P[k]), (space + cons + u) / float(oq[k]))
+		if left > EPS:
+			break   # shipping not saturated: every offer was fully sold, order is irrelevant
+		var changed := false
+		for r in sold.keys():
+			if absf(float(sold[r]) - float(prev.get(r, 0.0))) > 0.000001 * (1.0 + float(sold[r])):
+				changed = true
+		prev = sold
+		if not changed:
+			break
+
+	# apply
+	var net := 0.0
+	for k in n:
+		var made: float = float(C[k]) * float(oq[k])
+		var out_flow: float = float(sold.get(res[k], 0.0))
+		if k < n - 1:
+			out_flow += float(C[k + 1]) * float(iq[k + 1])
+		buffers[res[k]] = clampf(float(buffers[res[k]]) + made - out_flow, 0.0, capacity(res[k]))
+		stats["produced"][res[k]] = float(stats["produced"][res[k]]) + made
+	var cost: float = float(C[0]) * unit_cost
+	if cost > 0.0:
+		cash = maxf(0.0, cash - cost)
+		stats["raw_cost_total"] = float(stats["raw_cost_total"]) + cost
+		net -= cost
+	var revenue := 0.0
+	var sold_total := 0.0
+	for r in sold.keys():
+		var q2: float = float(sold[r])
+		if q2 <= 0.0:
 			continue
-		var rate := station_rate(i)
-		var factor := 1.0
-		if float(d.get("energy_kw", 0.0)) > 0.0:
-			factor = energy_factor
-		var work_time := dt
-		if not s["automated"]:
-			if float(s["charge"]) <= EPS:
-				s["util"] = 0.0
-				s["status"] = "manual"
-				continue
-			work_time = minf(dt, float(s["charge"]))
-		var max_cycles := rate * factor * work_time
-		if typ == "sales":
-			net += _run_dock(s, max_cycles, rate * dt, factor, work_time, end_idx)
-			continue
-		var cycles := max_cycles
-		var reason := "ok"
-		var ins := station_inputs(i)
-		for r in ins:
-			var c: float = float(buffers[r]) / float(ins[r])
-			if c < cycles:
-				cycles = c
-				reason = "starved"
-		var outs := station_outputs(i)
-		for r in outs:
-			var space: float = maxf(0.0, capacity(r) - float(buffers[r]))
-			var c2: float = space / float(outs[r])
-			if c2 < cycles:
-				cycles = c2
-				reason = "blocked"
-		if typ == "supply":
-			# demand-driven purchasing: refill only up to the reorder target
-			var r0 := String(outs.keys()[0])
-			var room: float = maxf(0.0, supply_target_stock() - float(buffers[r0])) / float(outs[r0])
-			if room < cycles:
-				cycles = room
-				reason = "stocked"
-			var unit_cost := float(d.get("unit_cost", 0.0))
-			if unit_cost > 0.0:
-				var c3: float = cash / unit_cost
-				if c3 < cycles:
-					cycles = c3
-					reason = "no_cash"
-		cycles = maxf(0.0, cycles)
-		# apply
-		for r in ins:
-			buffers[r] = maxf(0.0, float(buffers[r]) - cycles * float(ins[r]))
-		for r in outs:
-			var made: float = cycles * float(outs[r])
-			buffers[r] = float(buffers[r]) + made
-			stats["produced"][r] = float(stats["produced"][r]) + made
-		if typ == "supply":
-			var cost := cycles * float(d.get("unit_cost", 0.0))
-			cash = maxf(0.0, cash - cost)
-			stats["raw_cost_total"] = float(stats["raw_cost_total"]) + cost
-			net -= cost
-		if not s["automated"] and max_cycles > EPS:
-			s["charge"] = maxf(0.0, float(s["charge"]) - work_time * (cycles / max_cycles))
-		var full := rate * dt
-		s["util"] = clampf(cycles / full, 0.0, 1.0) if full > EPS else 0.0
-		if cycles >= max_cycles * 0.98:
-			s["status"] = "low_power" if factor < 0.999 else "ok"
-		elif reason == "stocked":
-			s["status"] = "ok"
-		else:
-			s["status"] = reason
+		sold_total += q2
+		revenue += q2 * price(r) * sales_mult
+		stats["sold_units"] = float(stats["sold_units"]) + q2
+		stats["sold"][r] = float(stats["sold"].get(r, 0.0)) + q2
+	cash += revenue
+	stats["earned_total"] = float(stats["earned_total"]) + revenue
+	net += revenue
+
+	# per-station bookkeeping (manual charge, utilisation, status)
+	for k in n:
+		_finish_station(k, float(C[k]), float(capc[k]), float(P[k]), float(work[k]), float(fac[k]), dt,
+				"no_cash" if k == 0 else "starved", "ok" if k == 0 else "blocked")
+	_finish_station(dock, sold_total, dcap, sold_total, dwork, dfac, dt, "starved", "starved")
 	_track_income(net, dt)
 
+
+func _finish_station(i: int, cycles: float, max_cycles: float, potential: float, work_time: float,
+		factor: float, dt: float, low_input: String, low_output: String) -> void:
+	var s: Dictionary = stations[i]
+	if not s["unlocked"]:
+		return
+	if not s["automated"] and work_time <= EPS:
+		s["util"] = 0.0
+		s["status"] = "manual"
+		return
+	if not s["automated"] and max_cycles > EPS:
+		s["charge"] = maxf(0.0, float(s["charge"]) - work_time * (cycles / max_cycles))
+	var full := station_rate(i) * dt
+	s["util"] = clampf(cycles / full, 0.0, 1.0) if full > EPS else 0.0
+	if cycles >= max_cycles * 0.98:
+		s["status"] = "low_power" if factor < 0.999 else "ok"
+	elif potential < max_cycles * 0.98:
+		s["status"] = low_input
+	else:
+		s["status"] = low_output
 
 ## Stock of station j's output kept for the next machine before the dock
 ## may sell the surplus: `reserve_s` seconds of the next machine's maximum
@@ -425,47 +514,6 @@ func surplus_reserve(j: int) -> float:
 		need = station_rate(j + 1) * float(ins[r])
 	var target := maxf(float(sc.get("min_units", 5.0)), need * float(sc.get("reserve_s", 10.0)))
 	return minf(target, capacity(r) * float(sc.get("max_fraction", 0.5)))
-
-
-## Shipping dock: sells the end product first, then the surplus of
-## intermediate products (stock above the reserve the next machine needs),
-## most valuable first, within one shared shipping capacity. This makes every
-## new machine additive: products it cannot process yet are still sold.
-func _run_dock(s: Dictionary, max_units: float, full: float, factor: float, work_time: float, end_idx: int) -> float:
-	var offers := []
-	var end_res := String(sdef(end_idx)["output"].keys()[0])
-	offers.append([end_res, float(buffers[end_res])])
-	for j in range(1, end_idx):
-		var r := String(sdef(j)["output"].keys()[0])
-		var surplus := float(buffers[r]) - surplus_reserve(j)
-		if surplus > 0.0:
-			offers.append([r, surplus])
-	offers.sort_custom(func(x, y): return price(x[0]) > price(y[0]))
-	var budget := max_units
-	var revenue := 0.0
-	for o in offers:
-		if budget <= EPS:
-			break
-		var q: float = minf(budget, float(o[1]))
-		if q <= 0.0:
-			continue
-		var r2 := String(o[0])
-		buffers[r2] = maxf(0.0, float(buffers[r2]) - q)
-		budget -= q
-		revenue += q * price(r2) * sales_mult
-		stats["sold_units"] = float(stats["sold_units"]) + q
-		stats["sold"][r2] = float(stats["sold"].get(r2, 0.0)) + q
-	var sold := max_units - budget
-	cash += revenue
-	stats["earned_total"] = float(stats["earned_total"]) + revenue
-	if not s["automated"] and max_units > EPS:
-		s["charge"] = maxf(0.0, float(s["charge"]) - work_time * (sold / max_units))
-	s["util"] = clampf(sold / full, 0.0, 1.0) if full > EPS else 0.0
-	if sold >= max_units * 0.98:
-		s["status"] = "low_power" if factor < 0.999 else "ok"
-	else:
-		s["status"] = "starved"
-	return revenue
 
 
 func _track_income(net: float, dt: float) -> void:
