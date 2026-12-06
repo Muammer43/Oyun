@@ -11,8 +11,9 @@
 - Screenshots are real Godot renders but via Mesa software OpenGL on Xvfb.
 
 ## Gameplay / balance
-- Long-term content ends with the Wood Workshop: in the economy lab, growth
-  slows strongly after the first days (machine levels ~50) because there is no
+- Long-term content ends with the Wood Workshop: in the economy lab all main
+  quests are done on day 1 and active bots reach the level cap (100) on most
+  machines by day 90, with no new goal after the first week, because there is no
   prestige, research or second factory yet (V0.3/V0.4/V0.6). See ECONOMY_REPORT.md.
 - Raw-material storage cannot be upgraded in the UI (demand-driven supply makes
   it irrelevant to output in V0.1). It becomes meaningful with batch truck
