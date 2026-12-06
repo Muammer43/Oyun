@@ -1,0 +1,14 @@
+# Godot
+FactoryEmpire/.godot/
+*.import.tmp
+# build outputs (delivered separately, not versioned)
+FactoryEmpire/builds/*
+!FactoryEmpire/builds/README.md
+FactoryEmpire/android/build/
+# secrets
+*.keystore
+*.jks
+!FactoryEmpire/android/debug.keystore.README
+FactoryEmpire/export_credentials.cfg
+.godot/
+__pycache__/

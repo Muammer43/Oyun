@@ -1,0 +1,26 @@
+{
+  "_doc": "Main progression quests (also act as the interactive tutorial). Types: produce, sell, automate, station_level, earn_total, unlock, warehouse_level, grid_level, resolve_bottleneck.",
+  "main": [
+    {"id": "q_first_planks",  "type": "produce", "resource": "plank", "count": 10, "station": "saw", "reward": 10, "tutorial": true},
+    {"id": "q_first_sale",    "type": "sell", "count": 10, "station": "dock", "reward": 15, "tutorial": true},
+    {"id": "q_automate_saw",  "type": "automate", "station": "saw", "reward": 20, "tutorial": true},
+    {"id": "q_saw_lv3",       "type": "station_level", "station": "saw", "level": 3, "reward": 25},
+    {"id": "q_automate_dock", "type": "automate", "station": "dock", "reward": 40},
+    {"id": "q_earn_300",      "type": "earn_total", "amount": 300, "reward": 50},
+    {"id": "q_unlock_planer", "type": "unlock", "station": "planer", "reward": 80},
+    {"id": "q_bottleneck_1",  "type": "resolve_bottleneck", "count": 1, "reward": 100},
+    {"id": "q_automate_planer","type": "automate", "station": "planer", "reward": 100},
+    {"id": "q_wip_store_2",   "type": "warehouse_level", "category": "wip", "level": 2, "reward": 120},
+    {"id": "q_grid_2",        "type": "grid_level", "level": 2, "reward": 150},
+    {"id": "q_unlock_cnc",    "type": "unlock", "station": "cnc", "reward": 400},
+    {"id": "q_saw_lv10",      "type": "station_level", "station": "saw", "level": 10, "reward": 600},
+    {"id": "q_earn_10k",      "type": "earn_total", "amount": 10000, "reward": 1500},
+    {"id": "q_unlock_assembly","type": "unlock", "station": "assembly", "reward": 3000},
+    {"id": "q_bottleneck_5",  "type": "resolve_bottleneck", "count": 5, "reward": 5000},
+    {"id": "q_unlock_paint",  "type": "unlock", "station": "paint", "reward": 15000},
+    {"id": "q_earn_250k",     "type": "earn_total", "amount": 250000, "reward": 40000},
+    {"id": "q_unlock_packer", "type": "unlock", "station": "packer", "reward": 100000},
+    {"id": "q_packed_100",    "type": "produce", "resource": "packed_furniture", "count": 100, "reward": 150000},
+    {"id": "q_earn_10m",      "type": "earn_total", "amount": 10000000, "reward": 1000000}
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "_doc": "Global economy parameters. All balance numbers live here or in factory files; code contains no magic balance values.",
+  "sim_dt": 0.1,
+  "level_cap": 100,
+  "rate_per_level": 0.2,
+  "milestones": [10, 25, 50, 75, 100],
+  "milestone_mult": 2.0,
+  "energy_per_level": 0.08,
+  "tiers": [
+    {"min": 1,   "key": "tier.basic"},
+    {"min": 10,  "key": "tier.improved"},
+    {"min": 25,  "key": "tier.industrial"},
+    {"min": 50,  "key": "tier.automatic"},
+    {"min": 75,  "key": "tier.smart"},
+    {"min": 100, "key": "tier.advanced"}
+  ],
+  "warehouse": {
+    "max_level": 50,
+    "raw":      {"base_cap": 40, "cap_growth": 1.35, "base_cost": 40, "cost_growth": 1.7},
+    "wip":      {"base_cap": 40, "cap_growth": 1.35, "base_cost": 50, "cost_growth": 1.7},
+    "finished": {"base_cap": 30, "cap_growth": 1.35, "base_cost": 60, "cost_growth": 1.7}
+  },
+  "grid": {"max_level": 60, "base_kw": 12, "kw_growth": 1.45, "base_cost": 60, "cost_growth": 1.75},
+  "manual": {"charge_per_tap": 2.5, "max_charge": 8.0},
+  "offline": {"max_hours": 8, "efficiency": 0.6, "clock_rollback_tolerance_s": 120},
+  "autosave_seconds": 30,
+  "starting_cash": 20,
+  "income_window_s": 30
+}

@@ -1,0 +1,34 @@
+{
+  "id": "food_plant",
+  "name_key": "factory.food_plant",
+  "playable": false,
+  "_note": "Data-complete and covered by simulation tests; UI exposure is scheduled for V0.4.",
+  "theme": {"floor": "#dfe8d8", "floor_alt": "#d3dfca", "accent": "#27ae60"},
+  "resources": {
+    "crop":       {"name_key": "res.crop",       "category": "raw", "price": 0,  "color": "#c9b037"},
+    "clean_crop": {"name_key": "res.clean_crop", "category": "wip", "price": 2,  "color": "#e2cf5a"},
+    "dough":      {"name_key": "res.dough",      "category": "wip", "price": 5,  "color": "#f3e5ab"},
+    "baked_good": {"name_key": "res.baked_good", "category": "wip", "price": 14, "color": "#c0803a"},
+    "food_box":   {"name_key": "res.food_box",   "category": "wip", "price": 30, "color": "#e67e22"}
+  },
+  "stations": [
+    {"id": "crop_supply", "type": "supply", "name_key": "st.crop_supply", "visual": "supply",
+     "output": {"crop": 1}, "unit_cost": 0.5, "base_rate": 2.0, "unlock_cost": 0,
+     "upgrade_base": 3000, "upgrade_growth": 1.14, "energy_kw": 0, "automation_cost": 0, "starts_automated": true, "color": "#6d8b4e"},
+    {"id": "washer", "type": "process", "name_key": "st.washer", "visual": "planer",
+     "input": {"crop": 1}, "output": {"clean_crop": 1}, "base_rate": 1.5, "unlock_cost": 0,
+     "upgrade_base": 3500, "upgrade_growth": 1.15, "energy_kw": 4, "automation_cost": 8000, "color": "#2e86c1"},
+    {"id": "mixer", "type": "process", "name_key": "st.mixer", "visual": "cnc",
+     "input": {"clean_crop": 2}, "output": {"dough": 1}, "base_rate": 0.6, "unlock_cost": 20000,
+     "upgrade_base": 9000, "upgrade_growth": 1.15, "energy_kw": 6, "automation_cost": 15000, "color": "#af7ac5"},
+    {"id": "oven", "type": "process", "name_key": "st.oven", "visual": "smelter",
+     "input": {"dough": 1}, "output": {"baked_good": 1}, "base_rate": 0.5, "unlock_cost": 90000,
+     "upgrade_base": 30000, "upgrade_growth": 1.15, "energy_kw": 10, "automation_cost": 50000, "color": "#dc7633"},
+    {"id": "food_packer", "type": "process", "name_key": "st.packer", "visual": "packer",
+     "input": {"baked_good": 2}, "output": {"food_box": 1}, "base_rate": 0.3, "unlock_cost": 400000,
+     "upgrade_base": 120000, "upgrade_growth": 1.15, "energy_kw": 8, "automation_cost": 200000, "color": "#a04000"},
+    {"id": "food_dock", "type": "sales", "name_key": "st.dock", "visual": "dock",
+     "base_rate": 1.5, "unlock_cost": 0, "upgrade_base": 4000, "upgrade_growth": 1.14,
+     "energy_kw": 0.5, "automation_cost": 10000, "color": "#566573"}
+  ]
+}

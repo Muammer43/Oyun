@@ -1,0 +1,44 @@
+; Engine configuration file.
+; Godot 4.7
+
+config_version=5
+
+[application]
+
+config/name="Factory Empire"
+config/description="Factory Empire: Industrial Tycoon - Nexus Game Studio"
+config/version="0.1.0"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "Mobile")
+config/icon="res://assets/icons/icon.png"
+boot_splash/bg_color=Color(0.12, 0.14, 0.18, 1)
+run/low_processor_mode=false
+
+[autoload]
+
+Config="*res://core/config_db.gd"
+Loc="*res://core/loc.gd"
+Analytics="*res://analytics/analytics.gd"
+Game="*res://core/game.gd"
+
+[display]
+
+window/size/viewport_width=1080
+window/size/viewport_height=1920
+window/size/window_width_override=450
+window/size/window_height_override=800
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_2d=1
+environment/defaults/default_clear_color=Color(0.12, 0.14, 0.18, 1)
